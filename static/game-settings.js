@@ -9,6 +9,15 @@ class GameSettingsController {
         this.saveQueue = Promise.resolve();
         document.getElementById('settings-open').addEventListener('click', () => this.dialog.showModal());
         document.getElementById('settings-close').addEventListener('click', () => this.dialog.close());
+        // Ruffle does not consistently forward wheel events to legacy Flash in
+        // every browser. Bridge the browser wheel to the game's public zoom
+        // callback so Chrome, Firefox and Edge behave the same way.
+        document.getElementById('game-frame').addEventListener('wheel', event => {
+            if (event.target.closest('button, input, select, dialog')) return;
+            event.preventDefault();
+            const delta = event.deltaY < 0 ? 1 : -1;
+            this.native('zoomMap', {delta});
+        }, {passive: false});
         this.dialog.addEventListener('close', () => this.native('resumeTutorialInput'));
         this.dialog.addEventListener('click', event => {
             const box = this.dialog.getBoundingClientRect();
