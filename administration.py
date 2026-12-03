@@ -308,18 +308,12 @@ def owner_username():
 
 
 def is_primary_admin(account):
-    """Only the provisioned administrator owns the administration panel."""
+    """An account explicitly marked administrator can manage the panel."""
     if not account or not account.get('is_admin'):
         return False
-    if (account.get('email') or '').strip().lower() == 'admin@admin.com':
-        return True
-    configured = os.environ.get('ADMIN_USERNAME', 'PedroNarvaez').strip().lower()
-    configured_email = os.environ.get('ADMIN_EMAIL', '').strip().lower()
-    if '@' in configured:
-        configured_email = configured_email or configured
-    if configured_email:
-        return account.get('email', '').strip().lower() == configured_email
-    return account.get('username', '').lower() == owner_username()
+    # The role is authoritative. This avoids locking out an administrator when
+    # Azure has a legacy username/email that differs from the configured one.
+    return True
 
 
 def set_test_mode(user_id, enabled, skip_tutorial=False):

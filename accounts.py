@@ -90,7 +90,9 @@ def setup(app):
                     return {'error': 'La cuenta no está disponible.'}, 401
                 return redirect('/')
             g.current_account = account
-            if is_primary_admin_account(account) and (game_api or request.endpoint in ('play', 'ruffle', 'game_state', 'game_preferences')):
+            # Every account with the administrator flag is configuration-only;
+            # never let an administrator enter the game by URL or API.
+            if account.get('is_admin') and (game_api or request.endpoint in ('play', 'ruffle', 'game_state', 'game_preferences')):
                 if game_api:
                     return {'error': 'La cuenta administradora solo puede usar configuraciones.'}, 403
                 return redirect('/admin')
@@ -152,7 +154,7 @@ def setup(app):
         account = g.get('current_account')
         if not account:
             return redirect('/?next=/account')
-        if account.get('is_admin') and (account.get('email') or '').strip().lower() == 'admin@admin.com':
+        if account.get('is_admin'):
             return redirect('/admin')
         error, success, status = None, None, 200
         if request.method == 'POST':
