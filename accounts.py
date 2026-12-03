@@ -28,7 +28,7 @@ def csrf_token():
 
 
 def valid_csrf():
-    return secrets.compare_digest(session.get('csrf', ''), request.form.get('csrf', '')) and bool(session.get('csrf'))
+    return secrets.compare_digest(session.get('csrf', ''), request.form.get('csrf') or request.headers.get('X-CSRF-Token', '')) and bool(session.get('csrf'))
 
 
 def rate_allowed(scope, identifier, limit):
@@ -61,7 +61,7 @@ def setup(app):
     def protect_game():
         game_api = request.path.startswith(GAME_PREFIX)
         protected = game_api or request.path.startswith('/admin') or request.endpoint in (
-            'play', 'ruffle', 'login', 'register', 'logout', 'new', 'account_settings', 'refill_test_cash', 'game_state')
+            'play', 'ruffle', 'login', 'register', 'logout', 'new', 'account_settings', 'refill_test_cash', 'game_state', 'game_preferences')
         if not protected:
             return
         if not database.configured():
@@ -102,7 +102,7 @@ def setup(app):
         response.headers['X-Content-Type-Options'] = 'nosniff'
         response.headers['Referrer-Policy'] = 'same-origin'
         response.headers['X-Frame-Options'] = 'SAMEORIGIN'
-        if request.endpoint in ('login', 'register', 'play', 'ruffle', 'logout', 'account_settings', 'refill_test_cash', 'game_state') or request.path.startswith((GAME_PREFIX, '/admin')):
+        if request.endpoint in ('login', 'register', 'play', 'ruffle', 'logout', 'account_settings', 'refill_test_cash', 'game_state', 'game_preferences') or request.path.startswith((GAME_PREFIX, '/admin')):
             response.headers['Cache-Control'] = 'no-store'
         return response
 

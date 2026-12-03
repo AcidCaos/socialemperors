@@ -6,6 +6,8 @@
     <title>Mi imperio · Social Empires</title>
     <link rel="icon" href="/img/icon.gif">
     <link rel="stylesheet" href="/css/app.css">
+    <link rel="stylesheet" href="/static/game-settings.css">
+    <script src="/static/game-settings.js"></script>
     <script src="/static/game-sync.js"></script>
     <script src="https://unpkg.com/@ruffle-rs/ruffle/ruffle.js"></script>
 </head>
@@ -17,6 +19,7 @@
             <p><strong>{{ save_info.name }}</strong> · Nivel {{ save_info.level }}</p>
             <a class="button" href="/account">Mi cuenta</a>
             {% if current_account and current_account.is_admin %}<a class="button" href="/admin">Administración</a>{% endif %}
+            <button type="button" id="settings-open">Ajustes</button>
             <button type="button" id="fullscreen">Pantalla completa</button>
             <form method="post" action="/logout">
                 <input type="hidden" name="csrf" value="{{ csrf_token() }}">
@@ -38,7 +41,12 @@
         <span>Las compras de prueba actualizan el saldo del juego después de guardar.</span>
         <small>Guardado <span id="save-version">—</span></small>
     </section>
-    <div id="game-frame"><div id="ruffle"></div></div>
+    <section id="tutorial-help" class="tutorial-help" hidden>
+        <p id="tutorial-help-status">¿El tutorial no te deja seleccionar al aldeano? Esta ayuda selecciona uno existente y continúa ese paso.</p>
+        <button type="button" id="tutorial-villager-help">Seleccionar aldeano y continuar</button>
+    </section>
+    <div id="game-frame"><div id="ruffle"></div><div class="environment-layer" id="weather-layer" aria-hidden="true"></div><div class="environment-layer" id="night-layer" aria-hidden="true"></div><div class="environment-layer" id="snow-layer" aria-hidden="true"></div></div>
+    {% include 'game_settings.html' %}
     <p id="game-error" class="form-error" role="alert" hidden></p>
     <p class="game-note">El juego se ajusta al ancho de tu pantalla. Para más espacio, gira tu dispositivo o usa pantalla completa. Algunos controles del juego original requieren ratón.</p>
         <script>
@@ -61,12 +69,16 @@
                     gamePrefix: '/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/'
                 });
                 window.gameSync.refreshState();
+                window.gameSettings = new GameSettingsController(player, {
+                    csrf: {{ csrf_token() | tojson }}, preferences: {{ preferences | tojson }}
+                });
                 player.load({
-                    url: staticUrl + "flash/SELoader.swf?swftoload=" + encodeURIComponent(staticUrl + "flash/" + gameVersion),
+                    url: staticUrl + "flash/SELoaderSettings.swf?swftoload=" + encodeURIComponent(staticUrl + "flash/" + gameVersion),
                     backgroundColor: "#669C2C",
                     allowScriptAccess: true,
                     autoplay: "on",
                     scale: "showAll",
+                    forceScale: true,
                     letterbox: "on",
                     parameters: {
                         spdebug: "notnull",
@@ -77,7 +89,7 @@
                         fb_sig_user: {{ save_info.userid | tojson }},
                         user_key: "123456789",
                         accessToken: "local-account",
-                        language: "en",
+                        language: {{ preferences.language | tojson }},
                         sex: "m",
                         lastLoggedIn: "1349266517",
                         dailyBonus: "0",

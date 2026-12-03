@@ -1,0 +1,8 @@
+{
+  "compiler": "JPEXS FFDec 26.6.0",
+  "sha256": {
+    "client/loader/SELoader.as": "f812bc309f5e33955f4e0f4a75748b1d59cc2a413bd0f523d65f58d0aa65e544",
+    "assets/flash/SELoader.swf": "10dd55682bec34d1896344610880899b4745b9db177671afd8e36e5f0e3e787b",
+    "assets/flash/SELoaderSettings.swf": "c5d5e21a844ebb98a98c4520b2440b90d7334653ac48abcc8f87372f847222e7"
+  }
+}

@@ -84,7 +84,7 @@ def initialize():
             PRIMARY KEY (bucket, window_start)
         )''')
         # Additive migration for existing deployments; no account/save is removed.
-        columns = {'email': 'TEXT', 'is_admin': 'INTEGER NOT NULL DEFAULT 0',
+        columns = {'preferences': "TEXT NOT NULL DEFAULT '{}'", 'email': 'TEXT', 'is_admin': 'INTEGER NOT NULL DEFAULT 0',
                    'disabled': 'INTEGER NOT NULL DEFAULT 0',
                    'test_cash': 'INTEGER NOT NULL DEFAULT 0',
                    'test_cash_original': 'BIGINT NOT NULL DEFAULT 0'}
@@ -217,7 +217,9 @@ def save_status(user_id):
         return None
     payload = json.loads(row[0])
     account = account_by_id(user_id)
-    return {'cash': int(payload['playerInfo']['cash']), 'saved_at': str(row[1]),
+    return {'tutorial_step': int(payload['playerInfo'].get('tutorial_step', 0)),
+            'tutorial_completed': bool(int(payload['playerInfo'].get('completed_tutorial', 0))),
+            'cash': int(payload['playerInfo']['cash']), 'saved_at': str(row[1]),
             'version': row[2], 'last_command_at': str(row[3]) if row[3] else None,
             'last_command_size': row[4], 'test_cash': bool(account['test_cash'])}
 

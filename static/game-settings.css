@@ -1,0 +1,40 @@
+#settings-dialog { color-scheme: light; position: fixed; inset: 16px 16px auto auto; margin: 0; width: min(365px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); border: 2px solid #ad773b; border-radius: 14px; padding: 12px; background: #f9ecd0; color: #49331e; box-shadow: 0 12px 50px #0006, inset 0 0 0 2px #fffc; font-size: 14px; overflow-y: auto; }
+#settings-dialog::backdrop { background: #10251b55; }
+.settings-heading { display: flex; align-items: center; justify-content: space-between; padding: 3px 4px 10px; }
+.settings-heading h2 { margin: 0; font-size: 18px; }
+#settings-close { border: 0; background: transparent; color: #83582a; font-size: 24px; padding: 0 5px; line-height: 1; }
+.settings-section-title { margin: 12px 0 5px; color: #a76c27; font-size: 11px; letter-spacing: 1px; font-weight: 750; }
+.settings-group { border: 1px solid #dfc38d; border-radius: 12px; background: #fff6df; padding: 0 9px; }
+.setting-row { display: flex; align-items: center; gap: 11px; min-height: 52px; border-bottom: 1px solid #e9d8ad; padding: 9px 0; }
+.setting-row:last-child { border-bottom: 0; }
+.setting-icon { font-size: 26px; width: 34px; flex-shrink: 0; text-align: center; }
+.setting-label { flex: 1; font-weight: 650; line-height: 1.3; }
+.setting-label small { display: block; color: #98794e; font-size: 10px; font-weight: 400; margin-top: 3px; }
+.setting-switch { appearance: none; width: 51px; height: 26px; min-width: 51px; border: 2px solid #bc8a42; border-radius: 20px; background: linear-gradient(#998b70, #b0a489); cursor: pointer; position: relative; box-shadow: inset 0 1px 3px #0004, 0 0 0 1px #fff; }
+.setting-switch::after { content: ''; position: absolute; left: 1px; top: 1px; width: 20px; height: 20px; border: 1px solid #b79b65; border-radius: 100%; background: linear-gradient(#fff4cf, #e9cf8f); box-shadow: 0 1px 3px #0004; transition: transform .15s; }
+.setting-switch:checked { background: linear-gradient(#4a9d35, #76c743); }
+.setting-switch:checked::after { transform: translateX(23px); }
+.setting-switch:disabled { opacity: .4; cursor: not-allowed; }
+.setting-row select { max-width: 132px; border: 1px solid #dcc28d; border-radius: 7px; padding: 6px 4px; color: #644424; background: #fff9e9; font-size: 12px; }
+.volume-row { flex-wrap: wrap; }
+.volume-row input { accent-color: #ac7d36; width: 100%; }
+.volume-row output { color: #95713d; font-size: 12px; }
+.settings-note { font-size: 10px; line-height: 1.5; color: #947744; padding: 6px 4px; margin: 5px 0; }
+#settings-status { min-height: 16px; font-size: 11px; color: #76522b; line-height: 1.5; }
+#apply-language { width: 100%; background: #7b9e3e; color: #fff; border: 1px solid #71802c; }
+#game-frame { position: relative; }
+.environment-layer { pointer-events: none; position: absolute; inset: 0; overflow: hidden; border-radius: inherit; z-index: 2; display: none; }
+#weather-layer { background-image: repeating-linear-gradient(108deg, transparent 0 24px, #d4edff70 25px, transparent 27px 55px); background-size: 80px 120px; opacity: .22; }
+#snow-layer { background-image: radial-gradient(circle, #fff 2px, transparent 3px), radial-gradient(circle, #fffd 1px, transparent 2px); background-size: 53px 67px, 83px 97px; background-position: 10px 0, 38px 25px; opacity: .7; }
+#night-layer { background: #071b56; mix-blend-mode: multiply; opacity: .3; }
+.weather-enabled #weather-layer { display: block; animation: weather-fall 1s linear infinite; }
+.snow-enabled #snow-layer { display: block; animation: snow-fall 14s linear infinite; }
+.night-cycle-enabled #night-layer { display: block; animation: day-night-cycle 180s ease-in-out infinite; }
+@keyframes weather-fall { to { background-position: -35px 120px; } }
+@keyframes snow-fall { to { background-position: 65px 670px, -45px 970px; } }
+@keyframes day-night-cycle { 0%,100% { opacity: .25; } 25% { opacity: 0; } 65% { opacity: .58; } }
+@media (prefers-reduced-motion: reduce) { .environment-layer, .setting-switch::after { animation: none !important; transition: none; } }
+.tutorial-help { padding: 12px 15px; border: 1px solid #d5b46b; background: #37341e; border-radius: 8px; margin-bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.tutorial-help p { margin: 0; flex: 1 1 250px; font-size: 13px; }
+
+.tutorial-help[hidden], #apply-language[hidden] { display: none; }

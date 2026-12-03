@@ -1,0 +1,22 @@
+<dialog id="settings-dialog" aria-labelledby="settings-title">
+    <header class="settings-heading"><h2 id="settings-title">Ajustes del juego</h2><button type="button" id="settings-close" aria-label="Cerrar ajustes">×</button></header>
+    <h3 class="settings-section-title">SONIDO</h3>
+    <section class="settings-group" aria-label="Sonido">
+        <label class="setting-row"><span class="setting-icon" aria-hidden="true">🎵</span><span class="setting-label">Música</span><input class="setting-switch" type="checkbox" data-preference="music" aria-label="Música"></label>
+        <label class="setting-row"><span class="setting-icon" aria-hidden="true">🔊</span><span class="setting-label">Efectos</span><input class="setting-switch" type="checkbox" data-preference="effects" aria-label="Efectos"></label>
+        <label class="setting-row volume-row"><span class="setting-icon" aria-hidden="true">🎚</span><span class="setting-label">Volumen</span><output id="volume-value">65%</output><input type="range" min="0" max="100" step="1" data-preference="volume" aria-label="Volumen"></label>
+    </section>
+    <h3 class="settings-section-title">JUEGO</h3>
+    <section class="settings-group" aria-label="Juego">
+        <label class="setting-row"><span class="setting-icon" aria-hidden="true">🌦</span><span class="setting-label">Clima<small>Ambientación visual</small></span><input class="setting-switch" type="checkbox" data-preference="weather" aria-label="Clima"></label>
+        <label class="setting-row"><span class="setting-icon" aria-hidden="true">🌙</span><span class="setting-label">Ciclo de día y noche<small>Ciclo visual; no cambia el reloj del juego</small></span><input class="setting-switch" type="checkbox" data-preference="dayNight" aria-label="Ciclo de día y noche"></label>
+        <label class="setting-row"><span class="setting-icon" aria-hidden="true">💡</span><span class="setting-label">Luces de los edificios de noche<small>No incluidas en este cliente</small></span><input class="setting-switch" type="checkbox" disabled aria-label="Luces de edificios no disponibles"></label>
+        <label class="setting-row"><span class="setting-icon" aria-hidden="true">❄</span><span class="setting-label">Nieve de Navidad</span><input class="setting-switch" type="checkbox" data-preference="snow" aria-label="Nieve de Navidad"></label>
+        <label class="setting-row"><span class="setting-icon" aria-hidden="true">🩸</span><span class="setting-label">Sangre en combate<small>No incluida en este cliente</small></span><input class="setting-switch" type="checkbox" disabled aria-label="Sangre en combate no disponible"></label>
+        <label class="setting-row"><span class="setting-icon" aria-hidden="true">⛶</span><span class="setting-label">Pantalla completa</span><input class="setting-switch" type="checkbox" id="setting-fullscreen" aria-label="Pantalla completa"></label>
+        <label class="setting-row"><span class="setting-icon" aria-hidden="true">💎</span><span class="setting-label">Calidad gráfica</span><select data-preference="quality" aria-label="Calidad gráfica"><option value="best">Ultra</option><option value="high">Alta</option><option value="medium">Media</option><option value="low">Baja</option></select></label>
+        <label class="setting-row"><span class="setting-icon" aria-hidden="true">⚙</span><span class="setting-label">Idioma<small>Traducción de textos principales</small></span><select data-preference="language" aria-label="Idioma"><option value="es">Español</option><option value="en">English</option></select></label>
+    </section>
+    <p class="settings-note">Los ajustes se guardan en tu cuenta. Los efectos visuales no cambian recursos ni habilidades.</p>
+    <p id="settings-status" role="status"></p><button type="button" id="apply-language" hidden>Aplicar idioma y volver al juego</button>
+</dialog>

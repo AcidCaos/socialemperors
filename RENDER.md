@@ -124,3 +124,19 @@ reales del motor, rollback, diagnósticos, mapas propios y un conjunto de 2.001
 cuentas. Ese conjunto comprueba acceso acotado a datos, no carga simultánea.
 La integración en Chromium se comprueba con el SWF/Ruffle real: callback activo,
 compra confirmada, nueva lectura de la partida sin navegación y panel adaptable.
+
+
+## Ajustes y recuperación del tutorial
+
+El botón **Ajustes** guarda preferencias por cuenta en PostgreSQL. Música,
+efectos, volumen y calidad se aplican al cliente mediante un loader reproducible
+(ver `client/README.md`). Pantalla completa usa el navegador. Clima, noche y nieve
+son capas visuales; luces de edificios y sangre permanecen deshabilitadas porque
+el cliente preservado no implementa esas opciones. Español traduce el tutorial
+y textos principales; los textos restantes conservan el idioma original.
+
+El tutorial guarda cada paso y lo recupera al volver a entrar. En la selección
+del aldeano hay una ayuda que selecciona una unidad propia existente, también
+si la población está llena, sin crear unidades. Los adornos del tutorial no
+interceptan clics. La sincronización del cash utiliza el saldo confirmado por
+el servidor y conserva la escena activa del tutorial o misión.

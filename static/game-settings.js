@@ -1,0 +1,113 @@
+class GameSettingsController {
+    constructor(player, config) {
+        this.player = player;
+        this.csrf = config.csrf;
+        this.preferences = {...config.preferences};
+        this.dialog = document.getElementById('settings-dialog');
+        this.message = document.getElementById('settings-status');
+        this.applied = false;
+        this.saveQueue = Promise.resolve();
+        document.getElementById('settings-open').addEventListener('click', () => this.dialog.showModal());
+        document.getElementById('settings-close').addEventListener('click', () => this.dialog.close());
+        this.dialog.addEventListener('close', () => this.native('resumeTutorialInput'));
+        this.dialog.addEventListener('click', event => {
+            const box = this.dialog.getBoundingClientRect();
+            if (event.target === this.dialog && (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom)) this.dialog.close();
+        });
+        for (const input of this.dialog.querySelectorAll('[data-preference]')) {
+            const key = input.dataset.preference;
+            input.addEventListener('change', () => {
+                const value = input.type === 'checkbox' ? input.checked : input.type === 'range' ? Number(input.value) : input.value;
+                this.saveQueue = this.saveQueue.then(() => this.save(key, value));
+            });
+        }
+        document.getElementById('setting-fullscreen').addEventListener('change', async event => {
+            try {
+                this.dialog.close();
+                if (event.target.checked) await document.getElementById('game-frame').requestFullscreen();
+                else if (document.fullscreenElement) await document.exitFullscreen();
+            } catch (_) { this.message.textContent = 'El navegador no permitió cambiar la pantalla completa.'; }
+            event.target.checked = Boolean(document.fullscreenElement);
+        });
+        document.addEventListener('fullscreenchange', () => {
+            document.getElementById('setting-fullscreen').checked = Boolean(document.fullscreenElement);
+        });
+        if (!document.documentElement.requestFullscreen) document.getElementById('setting-fullscreen').disabled = true;
+        document.getElementById('tutorial-villager-help').addEventListener('click', () => this.helpVillager());
+        document.getElementById('apply-language').addEventListener('click', async () => {
+            this.dialog.close();
+            if (await window.gameSync.sync(false)) location.reload();
+        });
+        this.render();
+        this.applyVisuals();
+        this.timer = window.setInterval(() => this.checkNative(), 500);
+    }
+    native(name, ...args) {
+        try {
+            const api = typeof this.player.ruffle === 'function' ? this.player.ruffle() : this.player;
+            return api.callExternalInterface(name, ...args);
+        } catch (_) { return null; }
+    }
+    render() {
+        for (const input of this.dialog.querySelectorAll('[data-preference]')) {
+            const value = this.preferences[input.dataset.preference];
+            if (input.type === 'checkbox') input.checked = value;
+            else input.value = value;
+        }
+        document.getElementById('volume-value').textContent = this.preferences.volume + '%';
+    }
+    applyVisuals() {
+        const frame = document.getElementById('game-frame');
+        frame.classList.toggle('weather-enabled', this.preferences.weather);
+        frame.classList.toggle('night-cycle-enabled', this.preferences.dayNight);
+        frame.classList.toggle('snow-enabled', this.preferences.snow);
+    }
+    checkNative() {
+        const state = this.native('readGameSettings');
+        if (!state?.ready) return;
+        this.nativeState = state;
+        if (window.gameSync?.ready) this.native('setBrowserReady');
+        if (!this.applied || window.gameSync?.ready && !this.appliedAfterReady) {
+            this.applyNative();
+            this.appliedAfterReady = Boolean(window.gameSync?.ready && this.applied);
+        }
+        document.getElementById('tutorial-help').hidden = !(window.gameSync?.ready && state.tutorial && (state.step === 3 || state.step === 2 && state.maxPopulation > 0 && state.population >= state.maxPopulation));
+        document.getElementById('apply-language').disabled = !window.gameSync?.ready;
+    }
+    applyNative() {
+        const result = this.native('applyGameSettings', this.preferences);
+        this.applied = Boolean(result?.ready);
+        if (this.applied) this.nativeState = result;
+        return this.applied;
+    }
+    async save(key, value) {
+        const previous = {...this.preferences};
+        this.message.textContent = 'Guardando ajustes…';
+        try {
+            const response = await fetch('/api/preferences', {method: 'POST', credentials: 'same-origin',
+                headers: {'Content-Type': 'application/json', 'X-CSRF-Token': this.csrf}, body: JSON.stringify({[key]: value})});
+            if (!response.ok) throw new Error('No se pudieron guardar los ajustes. Revisa la conexión o vuelve a iniciar sesión.');
+            this.preferences = (await response.json()).preferences;
+            this.render();
+            this.applyVisuals();
+            const applied = this.applyNative();
+            this.message.textContent = applied ? 'Ajustes guardados.' : 'Ajustes guardados. Se aplicarán cuando termine de cargar el juego.';
+            if (key === 'language') {
+                document.getElementById('apply-language').hidden = false;
+                this.message.textContent = 'Idioma guardado. Pulsa «Aplicar idioma» para guardar la partida y volver a abrirla.';
+            }
+        } catch (error) {
+            this.preferences = previous;
+            this.render();
+            this.applyVisuals();
+            this.message.textContent = error.message;
+        }
+    }
+    helpVillager() {
+        const ok = this.native('selectTutorialVillager');
+        const status = document.getElementById('tutorial-help-status');
+        status.textContent = ok ? 'Aldeano seleccionado. Continúa con el movimiento indicado en el juego.' : 'No se encontró un aldeano disponible. Espera a que termine su entrenamiento.';
+        this.checkNative();
+    }
+}
+window.GameSettingsController = GameSettingsController;

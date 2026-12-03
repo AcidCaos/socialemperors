@@ -64,7 +64,10 @@ def do_command(USERID, cmd, args):
         map["items"] += [[id, x, y, orientation, collected_at_timestamp, level]]
     
     elif cmd == Constant.CMD_COMPLETE_TUTORIAL:
-        tutorial_step = args[0]
+        tutorial_step = int(args[0])
+        if not 0 <= tutorial_step <= 45:
+            raise ValueError('invalid tutorial step')
+        save['playerInfo']['tutorial_step'] = max(save['playerInfo'].get('tutorial_step', 0), tutorial_step)
         print("Tutorial step", tutorial_step, "reached.")
         if tutorial_step >= 31: # 31 is Dragon choosing. After that, you have some freedom. There's at least until step 45.
             print("Tutorial COMPLETED!")

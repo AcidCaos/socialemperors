@@ -493,3 +493,68 @@ def test_own_town_requests_are_not_misclassified_as_neighbors():
     assert r.status_code==200 and r.json['map']['coins']==123456
     form['map']='5'
     assert c.post(GAME_PREFIX+'get_player_info.php',data=form,headers={'Origin':'http://localhost'}).status_code==404
+
+
+def test_preferences_are_validated_private_and_persistent():
+    c=app.test_client();register(c,'settings_player')
+    uid=user_id(c)
+    defaults=c.get('/api/preferences').json['preferences']
+    assert defaults['language']=='es' and defaults['volume']==65
+    with c.session_transaction() as s: token=s['csrf']
+    assert c.post('/api/preferences',json={'music':True}).status_code==400
+    values={'music':True,'effects':False,'volume':23,'weather':True,'dayNight':True,'snow':True,'quality':'low','language':'en'}
+    r=c.post('/api/preferences',json=values,headers={'X-CSRF-Token':token})
+    assert r.status_code==200 and r.json['preferences']==values
+    for invalid in [{'volume':101},{'volume':True},{'music':'yes'},{'quality':'invalid'},{'language':'de'},{'blood':True}]:
+        assert c.post('/api/preferences',json=invalid,headers={'X-CSRF-Token':token}).status_code==400
+    assert c.get('/api/preferences').json['preferences']==values
+    with database.connection() as conn:
+        assert json.loads(database.execute(conn,'SELECT preferences FROM accounts WHERE user_id=%s',(uid,)).fetchone()[0])==values
+    other=app.test_client();register(other,'other_settings')
+    assert other.get('/api/preferences').json['preferences']==defaults
+    assert app.test_client().get('/api/preferences').status_code==401
+
+
+def test_tutorial_progress_survives_reload_without_marking_it_complete():
+    c=app.test_client();register(c);uid=user_id(c)
+    form=command_form(uid);payload=json.loads(form['data'][65:])
+    payload['commands']=[{'cmd':'complete_tutorial','args':[3]}]
+    from constants import Constant
+    payload['commands'][0]['cmd']=Constant.CMD_COMPLETE_TUTORIAL
+    form['data']='0'*64+';'+json.dumps(payload)
+    assert c.post(GAME_PREFIX+'command.php',data=form,headers={'Origin':'http://localhost'}).status_code==200
+    assert read_save(uid)['playerInfo']['tutorial_step']==3
+    assert not read_save(uid)['playerInfo']['completed_tutorial']
+    payload['commands'][0]['args']=[0]
+    form['data']='0'*64+';'+json.dumps(payload)
+    c.post(GAME_PREFIX+'command.php',data=form,headers={'Origin':'http://localhost'})
+    assert read_save(uid)['playerInfo']['tutorial_step']==3
+    assert c.get('/play.html').status_code==200
+    assert c.get('/api/game-state').json['state']['tutorial_step']==3
+
+
+def test_spanish_tutorial_and_settings_loader_are_served():
+    c=app.test_client();register(c);uid=user_id(c)
+    r=c.post(GAME_PREFIX+'get_game_config.php',data={'USERID':uid,'user_key':'x','language':'es'},headers={'Origin':'http://localhost'})
+    strings={x['id']:x['text'] for x in r.json['localization_strings']}
+    assert strings[7]=='Selecciona al aldeano'
+    r=c.post(GAME_PREFIX+'get_game_config.php',data={'USERID':uid,'user_key':'x','language':'en'},headers={'Origin':'http://localhost'})
+    assert {x['id']:x['text'] for x in r.json['localization_strings']}[7]=='Select the villager'
+    html=c.get('/play.html').get_data(as_text=True)
+    assert 'SELoaderSettings.swf' in html and 'forceScale: true' in html
+    assert 'settings-dialog' in html and 'No incluida en este cliente' in html
+    assert c.get('/static/game-settings.js').status_code==200
+    assert c.get('/default01.static.socialpointgames.com/static/socialempires/flash/SELoaderSettings.swf').status_code==200
+
+
+def test_compiled_loader_matches_tracked_source_and_has_required_callbacks():
+    import hashlib,zlib
+    root=Path(__file__).resolve().parent.parent
+    manifest=json.loads((root/'client/loader-manifest.json').read_text())
+    for name,expected in manifest['sha256'].items():
+        assert hashlib.sha256((root/name).read_bytes()).hexdigest()==expected
+    data=(root/'assets/flash/SELoaderSettings.swf').read_bytes()
+    assert data[:3] in (b'CWS',b'FWS')
+    body=zlib.decompress(data[8:]) if data[:3]==b'CWS' else data[8:]
+    for callback in (b'applyGameSettings',b'selectTutorialVillager',b'readGameSettings',b'applyServerCash',b'flushPendingCommands'):
+        assert callback in body

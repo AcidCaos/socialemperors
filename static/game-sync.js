@@ -101,7 +101,7 @@ class GameSyncController {
                         } else {
                             this.setStatus('saved', `Guardado a las ${time}`, 'Tus acciones fueron confirmadas por el servidor.');
                         }
-                        if (data.sync_cash) this.scheduleSync();
+                        if (data.sync_cash && !this.applyCash(data.state?.cash)) this.scheduleSync();
                     } else if (command && data.result !== 'success') {
                         this.failed = true;
                         this.setStatus('error', 'El juego rechazó el guardado', 'No cierres la partida hasta sincronizar.');
@@ -128,6 +128,25 @@ class GameSyncController {
             if (command) this.pending--;
         }
     }
+    nativeCall(name, ...args) {
+        try {
+            const api = typeof this.player.ruffle === 'function' ? this.player.ruffle() : this.player;
+            return api.callExternalInterface(name, ...args);
+        } catch (_) { return null; }
+    }
+    applyCash(amount) {
+        return Number.isFinite(amount) && this.nativeCall('applyServerCash', amount) === true;
+    }
+    async flushWithoutReloadingScene() {
+        const deadline = Date.now() + 25000;
+        while (Date.now() < deadline) {
+            const state = this.nativeCall('readGameSettings');
+            if (state?.ready && !state.pendingCommands && !state.sending && !this.pending) return;
+            this.nativeCall('flushPendingCommands');
+            await new Promise(resolve => window.setTimeout(resolve, 150));
+        }
+        throw new Error('Las acciones pendientes no se confirmaron. No cierres la partida todavía.');
+    }
     scheduleSync() {
         window.clearTimeout(this.timer);
         if (!this.ready || this.syncing || this.failed) return;
@@ -136,33 +155,44 @@ class GameSyncController {
             else this.sync(false);
         }, 1200);
     }
-    async refreshState() {
+    async refreshState(strict = false) {
         try {
             const response = await this.originalFetch('/api/game-state', {credentials: 'same-origin', cache: 'no-store'});
-            if (response.ok) this.applyState((await response.json()).state);
-        } catch (_) { /* A status poll must not interrupt an active game. */ }
+            if (!response.ok) throw new Error('No se pudo comprobar la partida guardada.');
+            this.applyState((await response.json()).state);
+        } catch (error) { if (strict) throw error; }
     }
     async sync(refill = false) {
-        if (this.syncing) return;
+        if (this.syncing) return false;
         if (this.failed) {
             this.setStatus('error', 'Hay acciones sin confirmar', 'Puedes esperar un reintento de conexión o recuperar el último guardado.');
-            return;
+            return false;
         }
         if (!this.ready) {
             this.setStatus('warning', 'El juego todavía está cargando', 'Espera a que termine de cargar para sincronizar.');
-            return;
+            return false;
         }
         this.syncing = true;
         this.button.disabled = true;
         window.clearTimeout(this.timer);
         this.setStatus('saving', 'Sincronizando partida…', 'Guardando acciones pendientes y actualizando el saldo dentro del juego.');
         try {
+            const native = this.nativeCall('readGameSettings');
+            const preserveScene = native?.ready && (native.tutorial || native.mode !== 1);
+            if (preserveScene) await this.flushWithoutReloadingScene();
             if (refill) {
                 const body = new URLSearchParams({csrf: this.options.csrf});
                 const response = await this.originalFetch('/test-cash/refill', {method: 'POST', credentials: 'same-origin', body,
                     headers: {Accept: 'application/json'}});
                 if (!response.ok) throw new Error('El servidor no autorizó la recarga de cash.');
                 this.applyState((await response.json()).state);
+            }
+            if (preserveScene) {
+                await this.refreshState(true);
+                if (!this.lastState || !this.applyCash(this.lastState.cash)) throw new Error('No se pudo actualizar el saldo del cliente.');
+                this.failed = false;
+                this.setStatus('saved', 'Partida sincronizada', 'Acciones confirmadas y saldo actualizado sin reiniciar el tutorial ni la misión.');
+                return true;
             }
             const completed = new Promise((resolve, reject) => {
                 this.waiter = {resolve, reject};
@@ -181,8 +211,10 @@ class GameSyncController {
             this.failed = false;
             await this.refreshState();
             this.setStatus('saved', 'Partida sincronizada', 'El juego recibió de nuevo el saldo y la partida del servidor.');
+            return true;
         } catch (error) {
             this.setStatus('error', 'Sincronización no confirmada', error.message);
+            return false;
         } finally {
             this.syncing = false;
             this.button.disabled = false;
