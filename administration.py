@@ -10,7 +10,7 @@ from flask import abort, g, redirect, render_template, request, session, flash
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import database
-from accounts import PASSWORD_METHOD, valid_csrf
+from accounts import PASSWORD_METHOD, normalize_email, valid_csrf
 from get_game_config import get_game_config
 from sessions import TEST_CASH, lock_session, new_village
 
@@ -120,6 +120,35 @@ def setup(app):
                 if target_id == account['user_id']:
                     session['session_version'] = database.account_by_id(target_id)['session_version']
                 flash('Contraseña actualizada; las sesiones anteriores se cerraron.' if action == 'reset-password' else 'Partida reiniciada desde el principio, con tutorial y efectos desactivados. Se conservó una copia de seguridad.', 'success')
+                return redirect('/admin')
+            elif action == 'edit-account':
+                target_id = request.form.get('user_id', '')
+                target = database.account_by_id(target_id)
+                if not target:
+                    abort(404)
+                if target['is_admin'] and account['username'] != owner_username():
+                    abort(403)
+                username = request.form.get('username', '').strip().lower()
+                email_input = request.form.get('email', '').strip()
+                email = normalize_email(email_input) if email_input else None
+                if not re.fullmatch(r'[a-z0-9_]{3,32}', username):
+                    abort(400, description='El usuario debe tener entre 3 y 32 letras, números o guiones bajos.')
+                if email_input and not email:
+                    abort(400, description='Introduce un correo electrónico válido.')
+                existing = database.account_by_username(username)
+                if existing and existing[0] != target_id:
+                    abort(409, description='Ese nombre de usuario ya está ocupado.')
+                email_taken = database.execute(conn, 'SELECT user_id FROM accounts WHERE email=%s AND user_id<>%s', (email, target_id)).fetchone() if email else None
+                if email_taken:
+                    abort(409, description='Ese correo ya está asociado a otra cuenta.')
+                if username == owner_username() and target_id != account['user_id']:
+                    abort(409, description='Ese nombre está reservado para el administrador principal.')
+                database.execute(conn, 'UPDATE accounts SET username=%s,email=%s,session_version=session_version+1 WHERE user_id=%s', (username, email, target_id))
+                database.record_event(conn, target_id, 'admin_action', 'account_profile_updated by ' + account['username'])
+                if target_id == account['user_id']:
+                    session['session_version'] = database.account_by_id(target_id)['session_version']
+                    g.current_account = database.account_by_id(target_id)
+                flash('Usuario y correo actualizados. Las sesiones anteriores fueron cerradas.', 'success')
                 return redirect('/admin')
             elif action in ('test-cash', 'test-enable', 'test-disable', 'refill'):
                 target_id = request.form.get('user_id') or account['user_id']

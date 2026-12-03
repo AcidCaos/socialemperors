@@ -277,6 +277,20 @@ def test_admin_bootstrap_accepts_email_in_username_setting(monkeypatch):
     assert tuple(row) == ('admin', 'admin@admin.com', 1)
 
 
+def test_owner_can_edit_user_and_email_from_admin(monkeypatch):
+    admin = provision_admin(monkeypatch)
+    player = app.test_client()
+    assert register(player, 'editable_player').status_code == 302
+    target_id = user_id(player)
+    response = admin.post('/admin', data={
+        'csrf': admin_token(admin), 'action': 'edit-account', 'user_id': target_id,
+        'username': 'renamed_player', 'email': 'renamed@example.com'})
+    assert response.status_code == 302
+    with database.connection() as conn:
+        row = database.execute(conn, 'SELECT username,email FROM accounts WHERE user_id=%s', (target_id,)).fetchone()
+    assert tuple(row) == ('renamed_player', 'renamed@example.com')
+
+
 def test_admin_cash_is_refilled_and_regular_cash_is_unchanged(monkeypatch):
     admin = provision_admin(monkeypatch)
     regular = app.test_client()

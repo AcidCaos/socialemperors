@@ -90,6 +90,16 @@
                         </form>
                     </details>
                     {% if is_owner or not user[2] %}
+                    <details class="maintenance-action"><summary>Editar usuario y correo</summary>
+                        <form method="post" data-confirm="¿Guardar los datos de esta cuenta?">
+                            <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="user_id" value="{{ user[0] }}"><input type="hidden" name="action" value="edit-account">
+                            <label>Nombre de usuario<input name="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_]+" value="{{ user[1] }}" autocomplete="off"></label>
+                            <label>Correo electrónico<input name="email" type="email" maxlength="254" value="{{ user[5] or '' }}" autocomplete="email" placeholder="usuario@ejemplo.com"></label>
+                            <button type="submit">Guardar datos de cuenta</button>
+                        </form>
+                    </details>
+                    {% endif %}
+                    {% if is_owner or not user[2] %}
                     <details class="maintenance-action"><summary>Cambiar contraseña</summary>
                         <form method="post" data-confirm="¿Cambiar la contraseña y cerrar las sesiones de esta cuenta?">
                             <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="user_id" value="{{ user[0] }}"><input type="hidden" name="action" value="reset-password">
