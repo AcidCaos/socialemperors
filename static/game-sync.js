@@ -44,7 +44,8 @@ class GameSyncController {
         });
         window.addEventListener('offline', () => this.setStatus('error', 'Sin conexión', 'No cierres la partida hasta recuperar la conexión y guardar.'));
         this.button.disabled = true;
-        this.pollTimer = window.setInterval(() => { if (!document.hidden && !this.pending && !this.syncing) this.refreshState(); }, 60000);
+        const mobilePolling = window.matchMedia('(max-width: 700px), (pointer: coarse)').matches;
+        this.pollTimer = window.setInterval(() => { if (!document.hidden && !this.pending && !this.syncing) this.refreshState(); }, mobilePolling ? 90000 : 60000);
     }
     updateReadiness() {
         this.ready = this.flashReady && this.initialSaveConfirmed;
