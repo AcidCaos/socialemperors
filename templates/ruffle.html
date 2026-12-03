@@ -6,6 +6,7 @@
     <title>Mi imperio · Social Empires</title>
     <link rel="icon" href="/img/icon.gif">
     <link rel="stylesheet" href="/css/app.css">
+    <script src="/static/game-sync.js"></script>
     <script src="https://unpkg.com/@ruffle-rs/ruffle/ruffle.js"></script>
 </head>
 <body class="game-page">
@@ -23,16 +24,20 @@
             </form>
         </div>
     </header>
-    {% if current_account and current_account.test_cash %}
-    <section class="test-mode-banner" aria-label="Modo de pruebas">
-        <strong>Modo de pruebas activo · Cash de prueba: 1.000.000</strong>
-        <span>El saldo se repone al procesar tus compras. Si el juego muestra otro saldo, sincroniza para volver a cargarlo.</span>
-        <form method="post" action="/test-cash/refill">
+    <section class="game-savebar" aria-label="Estado de la partida">
+        <div><strong id="save-status" data-state="loading" role="status">Cargando juego…</strong>
+            <span id="save-detail">Esperando la conexión con el juego.</span></div>
+        <form method="post" action="/test-cash/refill" id="sync-form">
             <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-            <button type="submit">Sincronizar cash y recargar juego</button>
+            <button type="submit" id="sync-game">Sincronizar partida y cash</button>
         </form>
+        <button type="button" id="recover-save" hidden>Recuperar último guardado</button>
     </section>
-    {% endif %}
+    <section class="test-mode-banner" id="test-mode-banner" {% if not current_account.test_cash %}hidden{% endif %}>
+        <strong>Modo de pruebas activo · Cash en servidor: <span id="server-cash">—</span></strong>
+        <span>Las compras de prueba actualizan el saldo del juego después de guardar.</span>
+        <small>Guardado <span id="save-version">—</span></small>
+    </section>
     <div id="game-frame"><div id="ruffle"></div></div>
     <p id="game-error" class="form-error" role="alert" hidden></p>
     <p class="game-note">El juego se ajusta al ancho de tu pantalla. Para más espacio, gira tu dispositivo o usa pantalla completa. Algunos controles del juego original requieren ratón.</p>
@@ -50,10 +55,16 @@
                 const player = window.RufflePlayer.newest().createPlayer();
                 player.style.cssText = "width: 100%; height: 100%; background-color: #669C2C;";
                 document.getElementById("ruffle").appendChild(player);
+                window.gameSync = new GameSyncController(player, {
+                    userId: {{ save_info.userid | tojson }}, csrf: {{ csrf_token() | tojson }},
+                    testCash: {{ (current_account.test_cash != 0) | tojson }},
+                    gamePrefix: '/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/'
+                });
+                window.gameSync.refreshState();
                 player.load({
                     url: staticUrl + "flash/SELoader.swf?swftoload=" + encodeURIComponent(staticUrl + "flash/" + gameVersion),
                     backgroundColor: "#669C2C",
-                    allowScriptAccess: false,
+                    allowScriptAccess: true,
                     autoplay: "on",
                     scale: "showAll",
                     letterbox: "on",
@@ -72,7 +83,7 @@
                         dailyBonus: "0",
                         friendsInfo: JSON.stringify({{ friendsInfo | tojson }}),
                         serverTime: String({{ serverTime | tojson }}),
-                        forceSyncError: "1",
+                        forceSyncError: "0",
                         forceAttackReload: "0",
                         forceQuestReload: "0"
                     }

@@ -20,11 +20,11 @@ from get_game_config import get_game_config, patch_game_config
 
 print (" [+] Loading players...")
 from get_player_info import get_player_info, get_neighbor_info
-from sessions import load_saved_villages, all_saves_userid, save_info, fb_friends_str, neighbor_session
+from sessions import load_saved_villages, all_saves_userid, save_info, fb_friends_str, neighbor_session, session as player_session
 load_saved_villages()
 
 print (" [+] Loading server...")
-from flask import Flask, render_template, send_from_directory, request, redirect, session, abort
+from flask import Flask, render_template, send_from_directory, request, redirect, session, abort, g
 from werkzeug.utils import safe_join
 from command import command
 from engine import timestamp_now
@@ -207,14 +207,16 @@ def get_player_info_response():
         abort(400)
 
 
-    if user is not None and not user.startswith("100000"):
+    if user is not None and user != USERID and not user.startswith("100000"):
         neighbor = neighbor_session(user)
         if neighbor is None or map >= len(neighbor['maps']):
             abort(404)
 
     # Current Player
-    if user is None:
-        return (get_player_info(USERID), 200)
+    if user is None or user == USERID:
+        if map >= len(player_session(USERID)["maps"]):
+            abort(404)
+        return (get_player_info(USERID, map), 200)
     # Arthur
     elif user == Constant.NEIGHBOUR_ARTHUR_GUINEVERE_1 \
     or user == Constant.NEIGHBOUR_ARTHUR_GUINEVERE_2 \
@@ -243,7 +245,8 @@ def sync_error_track_response():
     tries = request.values['tries'] if 'tries' in request.values else None
     survival = request.values['survival']
     previous_failed = request.values['previous_failed']
-    description = request.values['description']
+    description = request.values.get('description', '')
+    database.record_event(database.request_connection(), USERID, 'client_sync_error', error)
     user_id = request.values['user_id']
 
     return ("", 200)
@@ -282,9 +285,19 @@ def command_response():
            for item in data['commands']):
         abort(400)
 
-    command(USERID, data)
-    
-    return ({"result": "success"}, 200)
+    try:
+        command(USERID, data)
+    except (KeyError, IndexError, TypeError, ValueError) as error:
+        g.game_error_code = 'invalid_command_' + type(error).__name__
+        return {'result': 'error', 'error': 'invalid_command',
+                'message': 'No se pudo guardar esta acción. Sincroniza la partida antes de continuar.'}, 400
+    database.mark_command(USERID, len(data['commands']))
+    warnings = sorted(g.get('unsupported_commands', set()))
+    if warnings:
+        database.record_event(database.request_connection(), USERID, 'unsupported_command', ', '.join(warnings))
+    return {'result': 'success', 'state': database.save_status(USERID),
+            'sync_cash': bool(g.get('cash_changed') and g.current_account['test_cash']),
+            'warnings': warnings}, 200
 
 @app.route("/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/get_continent_ranking.php")
 def get_continent_ranking_response():

@@ -61,7 +61,7 @@ def setup(app):
     def protect_game():
         game_api = request.path.startswith(GAME_PREFIX)
         protected = game_api or request.path.startswith('/admin') or request.endpoint in (
-            'play', 'ruffle', 'login', 'register', 'logout', 'new', 'account_settings', 'refill_test_cash')
+            'play', 'ruffle', 'login', 'register', 'logout', 'new', 'account_settings', 'refill_test_cash', 'game_state')
         if not protected:
             return
         if not database.configured():
@@ -102,7 +102,7 @@ def setup(app):
         response.headers['X-Content-Type-Options'] = 'nosniff'
         response.headers['Referrer-Policy'] = 'same-origin'
         response.headers['X-Frame-Options'] = 'SAMEORIGIN'
-        if request.endpoint in ('login', 'register', 'play', 'ruffle', 'logout', 'account_settings', 'refill_test_cash') or request.path.startswith((GAME_PREFIX, '/admin')):
+        if request.endpoint in ('login', 'register', 'play', 'ruffle', 'logout', 'account_settings', 'refill_test_cash', 'game_state') or request.path.startswith((GAME_PREFIX, '/admin')):
             response.headers['Cache-Control'] = 'no-store'
         return response
 
@@ -116,6 +116,13 @@ def setup(app):
             abort(400)
         session.clear()
         return redirect('/')
+
+    @app.get('/api/game-state')
+    def game_state():
+        account = g.get('current_account')
+        if not account:
+            return {'error': 'authentication_required'}, 401
+        return {'state': database.save_status(account['user_id'])}
 
     @app.route('/account', methods=['GET', 'POST'])
     def account_settings():

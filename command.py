@@ -1,4 +1,5 @@
 import json
+from flask import g
 
 from sessions import session, save_session, enforce_test_cash
 from get_game_config import get_game_config, get_level_from_xp, get_name_from_item_id, get_attribute_from_mission_id, get_xp_from_level, get_attribute_from_item_id, get_item_from_subcat_functional
@@ -28,7 +29,11 @@ def command(USERID, data):
         cmd = comm["cmd"]
         args = comm["args"]
         enforce_test_cash(session(USERID))
+        current = session(USERID)
+        cash_before = current['playerInfo']['cash']
         do_command(USERID, cmd, args)
+        if current['playerInfo']['cash'] != cash_before:
+            g.cash_changed = True
     save_session(USERID) # Save session
 
 def do_command(USERID, cmd, args):
@@ -538,6 +543,7 @@ def do_command(USERID, cmd, args):
         # TODO 
 
     else:
-        print(f"Unhandled command '{cmd}' -> args", args)
+        g.setdefault('unsupported_commands', set()).add(str(cmd)[:64])
+        print(f"Unhandled command '{cmd}'")
         return
     

@@ -4,7 +4,7 @@ import re
 import uuid
 from urllib.parse import urlencode
 
-from flask import abort, g, redirect, render_template, request, session
+from flask import abort, g, redirect, render_template, request, session, flash
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import database
@@ -93,16 +93,27 @@ def setup(app):
                                  (int(action == 'disable'), target['user_id']))
             else:
                 abort(400)
+            flash('Cambios guardados. La cuenta recibirá la actualización al sincronizar su juego.', 'success')
             return redirect('/admin')
         query = request.args.get('q', '').strip().lower()[:254]
         after = request.args.get('after', '')[:32]
         pattern = query.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_') + '%'
+        selected_filter = request.args.get('filter', '')
+        filters = {'active': ' AND disabled=0', 'blocked': ' AND disabled=1',
+                   'admins': ' AND is_admin=1', 'testers': ' AND test_cash=1'}
+        filter_sql = filters.get(selected_filter, '')
         rows = database.execute(conn, '''SELECT user_id, username, is_admin, disabled,
             created_at, email, test_cash FROM accounts WHERE username > %s AND (username LIKE %s ESCAPE '\\' OR email LIKE %s ESCAPE '\\')
-            ORDER BY username LIMIT 51''', (after, pattern, pattern)).fetchall()
-        next_url = '/admin?' + urlencode({'q': query, 'after': rows[49][1]}) if len(rows) > 50 else None
-        return render_template('admin.html', users=rows[:50], query=query,
-                               next_url=next_url, account=account, is_owner=account["username"] == owner_username())
+            ''' + filter_sql + ' ORDER BY username LIMIT 51', (after, pattern, pattern)).fetchall()
+        next_url = '/admin?' + urlencode({'q': query, 'after': rows[49][1], 'filter': selected_filter}) if len(rows) > 50 else None
+        counts = conn.execute("SELECT COUNT(*), SUM(is_admin), SUM(disabled), SUM(test_cash) FROM accounts").fetchone()
+        metrics = {'total': counts[0], 'admins': counts[1] or 0, 'blocked': counts[2] or 0, 'testers': counts[3] or 0}
+        status = database.save_status(account['user_id'])
+        events = database.execute(conn, "SELECT e.kind, e.summary, e.created_epoch, a.username FROM game_events e LEFT JOIN accounts a ON a.user_id=e.user_id ORDER BY e.created_epoch DESC LIMIT 12").fetchall()
+        own_events = [{'kind': row[0], 'code': row[1], 'time': row[2]} for row in events if row[3] == account['username']]
+        return render_template('admin.html' , users=rows[:50], query=query,
+                               next_url=next_url, account=account, is_owner=account["username"] == owner_username(), metrics=metrics,
+                               status=status, events=events, build=os.environ.get('RENDER_GIT_COMMIT', 'desarrollo')[:8], selected_filter=selected_filter, own_events=own_events)
 
     @app.post('/test-cash/refill')
     def refill_test_cash():
@@ -115,6 +126,8 @@ def setup(app):
             abort(400)
         g.game_transaction = True
         set_test_mode(account['user_id'], True)
+        if request.accept_mimetypes.best == 'application/json':
+            return {'state': database.save_status(account['user_id'])}
         return redirect('/play.html')
 
 

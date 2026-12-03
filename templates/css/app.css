@@ -43,3 +43,13 @@ th, td { padding: .65rem; border-bottom: 1px solid #496044; }
 .test-mode-banner form { margin: 0; }
 .admin-card td form { display: grid; gap: .4rem; margin-top: .5rem; }
 .admin-card td small { overflow-wrap: anywhere; }
+
+[hidden] { display: none !important; }
+.game-savebar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: .5rem 0 1rem; padding: 1rem; border: 1px solid #496044; border-radius: .65rem; background: #203526; }
+.game-savebar div { display: grid; gap: .35rem; }
+.game-savebar span { color: #c0cdb6; font-size: .9rem; }
+[data-state="error"] { color: #ffb2a7; }
+[data-state="saved"], [data-state="ready"] { color: #c8ef96; }
+[data-state="warning"] { color: #f4cf82; }
+button:disabled { opacity: .6; cursor: wait; }
+@media (max-width: 600px) { .game-savebar { align-items: stretch; flex-direction: column; } }

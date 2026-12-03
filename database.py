@@ -3,10 +3,13 @@ import json
 import os
 import sqlite3
 import threading
+import time
+import uuid
+import re
 from contextlib import contextmanager
 from pathlib import Path
 
-from flask import g
+from flask import g, request
 
 _pool = None
 _pool_url = None
@@ -93,6 +96,22 @@ def initialize():
             for name, definition in columns.items():
                 if name not in existing:
                     conn.execute(f'ALTER TABLE accounts ADD COLUMN {name} {definition}')
+        save_columns = {'save_version': 'INTEGER NOT NULL DEFAULT 0',
+                        'last_command_at': 'TIMESTAMP',
+                        'last_command_size': 'INTEGER NOT NULL DEFAULT 0'}
+        if postgres():
+            for name, definition in save_columns.items():
+                conn.execute(f'ALTER TABLE game_saves ADD COLUMN IF NOT EXISTS {name} {definition}')
+        else:
+            existing = {row[1] for row in conn.execute('PRAGMA table_info(game_saves)')}
+            for name, definition in save_columns.items():
+                if name not in existing:
+                    conn.execute(f'ALTER TABLE game_saves ADD COLUMN {name} {definition}')
+        conn.execute('''CREATE TABLE IF NOT EXISTS game_events (
+            id TEXT PRIMARY KEY, user_id TEXT NOT NULL, kind TEXT NOT NULL,
+            summary TEXT NOT NULL, created_epoch BIGINT NOT NULL
+        )''')
+        conn.execute('CREATE INDEX IF NOT EXISTS game_events_user_time ON game_events(user_id, created_epoch)')
         conn.execute('CREATE UNIQUE INDEX IF NOT EXISTS accounts_email_unique ON accounts (email) WHERE email IS NOT NULL')
         conn.execute('CREATE INDEX IF NOT EXISTS auth_attempts_expiry ON auth_attempts (window_start)')
     print('Account and save tables ready.')
@@ -112,7 +131,12 @@ def finish_request(response):
         failed_game = response.status_code >= 400 and g.get('game_transaction', False)
         if response.status_code >= 500 or failed_game:
             conn.rollback()
+            if request.path.startswith('/dynamic.flash1.dev.socialpoint.es/') and not g.get('game_error_code'):
+                g.game_error_code = 'http_' + str(response.status_code)
         else:
+            conn.commit()
+        if g.get('game_error_code') and g.get('current_account'):
+            record_event(conn, g.current_account['user_id'], 'command_error', g.game_error_code)
             conn.commit()
     return response
 
@@ -139,7 +163,7 @@ def load_save(user_id, lock=False):
 def write_save(user_id, payload):
     execute(request_connection(), '''INSERT INTO game_saves (user_id, payload)
         VALUES (%s, %s) ON CONFLICT (user_id) DO UPDATE
-        SET payload=excluded.payload, updated_at=CURRENT_TIMESTAMP''',
+        SET payload=excluded.payload, updated_at=CURRENT_TIMESTAMP, save_version=game_saves.save_version+1''',
         (user_id, json.dumps(payload)))
 
 
@@ -184,3 +208,28 @@ def update_email(user_id, email):
         raise
     conn.execute('RELEASE SAVEPOINT email_change')
     return True
+
+
+def save_status(user_id):
+    row = execute(request_connection(), """SELECT payload, updated_at, save_version,
+        last_command_at, last_command_size FROM game_saves WHERE user_id=%s""", (user_id,)).fetchone()
+    if not row:
+        return None
+    payload = json.loads(row[0])
+    account = account_by_id(user_id)
+    return {'cash': int(payload['playerInfo']['cash']), 'saved_at': str(row[1]),
+            'version': row[2], 'last_command_at': str(row[3]) if row[3] else None,
+            'last_command_size': row[4], 'test_cash': bool(account['test_cash'])}
+
+
+def mark_command(user_id, size):
+    execute(request_connection(), 'UPDATE game_saves SET last_command_at=CURRENT_TIMESTAMP, last_command_size=%s WHERE user_id=%s',
+            (size, user_id))
+
+
+def record_event(conn, user_id, kind, summary):
+    summary = re.sub(r'[^a-zA-Z0-9_. ,:-]', '', str(summary))[:180]
+    execute(conn, 'INSERT INTO game_events (id, user_id, kind, summary, created_epoch) VALUES (%s,%s,%s,%s,%s)',
+            (str(uuid.uuid4()), user_id, kind[:32], summary, int(time.time())))
+    execute(conn, 'DELETE FROM game_events WHERE user_id=%s AND id NOT IN (SELECT id FROM game_events WHERE user_id=%s ORDER BY created_epoch DESC, id DESC LIMIT 30)',
+            (user_id, user_id))

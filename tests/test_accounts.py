@@ -31,7 +31,7 @@ def isolated_database(tmp_path, monkeypatch):
     app.config.update(TESTING=True, SESSION_COOKIE_SECURE=False)
     database.initialize()
     with database.connection() as conn:
-        for table in ('game_saves', 'accounts', 'auth_attempts'):
+        for table in ('game_events', 'game_saves', 'accounts', 'auth_attempts'):
             conn.execute('DELETE FROM ' + table)
     yield
 
@@ -391,7 +391,7 @@ def test_delegated_test_cash_allows_real_purchases_and_restores_original(monkeyp
     assert admin.post('/admin',data={'csrf':token,'action':'test-disable','user_id':uid}).status_code==302
     assert read_save(uid)['playerInfo']['cash']==77
     assert tester.post('/test-cash/refill',data={'csrf':tester_token}).status_code==403
-    assert b'Modo de pruebas activo' not in tester.get('/play.html').data
+    assert b'id="test-mode-banner" hidden' in tester.get('/play.html').data
 
 
 def test_owner_can_delegate_admin_but_other_admins_cannot_escalate(monkeypatch):
@@ -418,3 +418,78 @@ def test_enabling_tests_can_explicitly_skip_tutorial(monkeypatch):
     assert read_save(uid)['playerInfo']['completed_tutorial']==before
     assert admin.post('/admin',data={'csrf':token,'action':'test-enable','user_id':uid,'skip_tutorial':'1'}).status_code==302
     assert read_save(uid)['playerInfo']['completed_tutorial']==1
+
+
+def test_cash_change_response_and_live_state_confirm_actual_save(monkeypatch):
+    admin=provision_admin(monkeypatch)
+    uid=user_id(admin)
+    form=command_form(uid); payload=json.loads(form['data'][65:])
+    payload['commands']=[{'cmd':'exchange_cash_new','args':[0]}]
+    form['data']='0'*64+';'+json.dumps(payload)
+    before=admin.get('/api/game-state').json['state']
+    r=admin.post(GAME_PREFIX+'command.php',data=form,headers={'Origin':'http://localhost'})
+    assert r.status_code==200 and r.json['sync_cash'] is True
+    assert r.json['state']['cash']==1_000_000
+    assert r.json['state']['version']>before['version']
+    assert r.json['state']['last_command_size']==1
+    with admin.session_transaction() as s: token=s['csrf']
+    r=admin.post('/test-cash/refill',data={'csrf':token},headers={'Accept':'application/json'})
+    assert r.status_code==200 and r.json['state']['cash']==1_000_000
+    anonymous=app.test_client()
+    assert anonymous.get('/api/game-state').status_code==401
+
+
+def test_invalid_commands_roll_back_and_record_safe_diagnostics():
+    c=app.test_client();register(c);uid=user_id(c)
+    saved=read_save(uid)
+    form=command_form(uid);payload=json.loads(form['data'][65:])
+    payload['commands']=[{'cmd':'exchange_cash_new','args':[0]},{'cmd':'buy','args':[]}]
+    form['data']='0'*64+';'+json.dumps(payload)
+    r=c.post(GAME_PREFIX+'command.php',data=form,headers={'Origin':'http://localhost'})
+    assert r.status_code==400 and r.json['result']=='error'
+    assert read_save(uid)==saved
+    with database.connection() as conn:
+        rows=database.execute(conn,'SELECT kind,summary FROM game_events WHERE user_id=%s',(uid,)).fetchall()
+    assert rows==[('command_error','invalid_command_IndexError')]
+
+
+def test_unknown_commands_are_reported_instead_of_silently_hidden():
+    c=app.test_client();register(c);uid=user_id(c)
+    form=command_form(uid);payload=json.loads(form['data'][65:])
+    payload['commands']=[{'cmd':'not_implemented_action','args':[]}]
+    form['data']='0'*64+';'+json.dumps(payload)
+    r=c.post(GAME_PREFIX+'command.php',data=form,headers={'Origin':'http://localhost'})
+    assert r.status_code==200 and r.json['warnings']==['not_implemented_action']
+    with database.connection() as conn:
+        assert database.execute(conn,'SELECT kind FROM game_events WHERE user_id=%s',(uid,)).fetchone()[0]=='unsupported_command'
+
+
+def test_admin_filters_metrics_and_diagnostics_do_not_expose_credentials(monkeypatch):
+    admin=provision_admin(monkeypatch)
+    c=app.test_client();register(c,'filter_player')
+    uid=user_id(c)
+    r=admin.get('/admin?filter=admins')
+    assert r.status_code==200
+    assert b'Administraci' in r.data and b'filter_player' not in r.data
+    assert b'pbkdf2' not in r.data and b'private-admin-password' not in r.data
+    assert admin.get('/static/admin.css').status_code==200
+    r=admin.get('/admin?filter=active&q=filter_player')
+    assert b'filter_player' in r.data
+    html=c.get('/play.html').get_data(as_text=True)
+    assert 'allowScriptAccess: true' in html and 'forceSyncError: "0"' in html
+    assert '/static/game-sync.js' in html
+
+
+def test_own_town_requests_are_not_misclassified_as_neighbors():
+    c=app.test_client();register(c);uid=user_id(c)
+    with database.connection() as conn:
+        payload=read_save(uid)
+        import copy
+        second=copy.deepcopy(payload['maps'][0]);second['coins']=123456
+        payload['maps'].append(second)
+        database.execute(conn,'UPDATE game_saves SET payload=%s WHERE user_id=%s',(json.dumps(payload),uid))
+    form={'USERID':uid,'user_key':'x','language':'en','client_id':'x','user':uid,'map':'1'}
+    r=c.post(GAME_PREFIX+'get_player_info.php',data=form,headers={'Origin':'http://localhost'})
+    assert r.status_code==200 and r.json['map']['coins']==123456
+    form['map']='5'
+    assert c.post(GAME_PREFIX+'get_player_info.php',data=form,headers={'Origin':'http://localhost'}).status_code==404

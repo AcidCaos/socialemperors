@@ -2,60 +2,90 @@
 <html lang="es">
 <head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Administración · Social Empires</title><link rel="stylesheet" href="/css/app.css">
+    <title>Administración · Social Empires</title>
+    <link rel="icon" href="/img/icon.gif"><link rel="stylesheet" href="/css/app.css">
+    <link rel="stylesheet" href="/static/admin.css">
 </head>
-<body class="game-page"><main class="game-shell admin-page">
-    <header class="game-header"><h1>Administración</h1><a class="button" href="/play.html">Volver al juego</a></header>
-    <section class="admin-card">
-        <h2>Tu cuenta de prueba: {{ account.username }}</h2>
-        <p>Cash de prueba: <strong>{{ 'Activado' if account.test_cash else 'Desactivado' }}</strong>.</p>
-        <p>El saldo de 1.000.000 se repone durante las compras y al guardar. Sincroniza el juego para actualizar el saldo visible. Al desactivar el modo se recupera el saldo anterior a la prueba.</p>
-        <form method="post">
-            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-            <input type="hidden" name="action" value="{{ 'test-disable' if account.test_cash else 'test-enable' }}">
-            {% if not account.test_cash %}<label><input type="checkbox" name="skip_tutorial" value="1"> Omitir tutorial en esta cuenta</label>{% endif %}
-            <button type="submit">{{ 'Desactivar pruebas' if account.test_cash else 'Activar pruebas' }}</button>
-        </form>
-        {% if account.test_cash %}<form method="post" action="/test-cash/refill">
-            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-            <button type="submit">Sincronizar cash y abrir juego</button>
-        </form>{% endif %}
+<body class="admin-layout">
+<aside class="admin-sidebar">
+    <a class="admin-brand" href="/admin"><img src="/img/logo.png" alt="Social Empires"><span>ADMINISTRACIÓN</span></a>
+    <nav aria-label="Panel de administración">
+        <a class="nav-current" href="/admin">Resumen</a>
+        <a href="#users">Usuarios y permisos <span>{{ metrics.total }}</span></a>
+        <a href="/admin?filter=testers#users">Cuentas de prueba <span>{{ metrics.testers }}</span></a>
+        <a href="#diagnosis">Sincronización</a>
+        <a href="/account">Mi cuenta</a>
+    </nav>
+    <div class="sidebar-bottom"><span class="connection-dot"></span> Base de datos conectada<small>Versión {{ build }}</small></div>
+</aside>
+<main class="admin-main">
+    <header class="admin-topbar"><div><p class="eyebrow">CENTRO DE CONTROL</p><h1>Administración del imperio</h1><p class="subtle">Gestiona cuentas, permisos y partidas de prueba desde un solo lugar.</p></div>
+        <div class="admin-identity"><span class="avatar">{{ account.username[0]|upper }}</span><div><strong>{{ account.username }}</strong><small>{{ 'Administrador principal' if is_owner else 'Administrador' }}</small></div></div>
+    </header>
+    {% for category, message in get_flashed_messages(with_categories=true) %}<div class="admin-notice" role="status">{{ message }}</div>{% endfor %}
+    <section class="metric-grid" aria-label="Estadísticas de cuentas">
+        <a class="metric" href="/admin#users"><span>Usuarios registrados</span><strong>{{ metrics.total }}</strong><small>Cuentas guardadas en la base</small></a>
+        <a class="metric" href="/admin?filter=active#users"><span>Usuarios activos</span><strong>{{ metrics.total - metrics.blocked }}</strong><small>Con acceso habilitado</small></a>
+        <a class="metric" href="/admin?filter=testers#users"><span>Modo de pruebas</span><strong>{{ metrics.testers }}</strong><small>Con compras de prueba habilitadas</small></a>
+        <a class="metric" href="/admin?filter=admins#users"><span>Administradores</span><strong>{{ metrics.admins }}</strong><small>Con acceso a este panel</small></a>
     </section>
-    <section class="admin-card">
-        <h2>Usuarios y permisos</h2>
-        <form method="get" class="admin-search">
-            <label for="q">Buscar usuario o correo</label><input id="q" name="q" maxlength="254" value="{{ query }}">
-            <button type="submit">Buscar</button>
+    <section class="admin-panels" id="diagnosis">
+        <article class="dashboard-card test-account">
+            <div class="card-heading"><div><p class="eyebrow">TU CUENTA</p><h2>Compras de prueba</h2></div><span class="status-pill {{ 'green' if account.test_cash else 'neutral' }}">{{ 'Activadas' if account.test_cash else 'Desactivadas' }}</span></div>
+            <p class="subtle">El modo de pruebas repone tu saldo al guardar. Ahora el juego puede volver a leerlo sin reiniciar la página.</p>
+            <div class="balance"><span>Cash guardado en el servidor</span><strong>{{ '{:,}'.format(status.cash).replace(',', '.') if status else '—' }} <small>CASH</small></strong></div>
+            <div class="card-actions">
+                <a class="admin-button primary-action" href="/play.html">Abrir mi partida <span aria-hidden="true">↗</span></a>
+                <form method="post"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="{{ 'test-disable' if account.test_cash else 'test-enable' }}">
+                    <button class="admin-button" type="submit">{{ 'Desactivar pruebas' if account.test_cash else 'Activar pruebas' }}</button>
+                </form>
+            </div>
+            <p class="card-tip">En la partida, usa <strong>Sincronizar partida y cash</strong>. El juego confirma primero las acciones pendientes y después actualiza el saldo visible.</p>
+        </article>
+        <article class="dashboard-card">
+            <div class="card-heading"><div><p class="eyebrow">ESTADO DE TU PARTIDA</p><h2>Guardado y sincronización</h2></div><span class="connection-dot"></span></div>
+            <dl class="save-facts">
+                <div><dt>Último guardado</dt><dd><time data-local="{{ status.saved_at if status else '' }}">{{ status.saved_at if status else 'Sin partida' }}</time></dd></div>
+                <div><dt>Últimas acciones confirmadas</dt><dd>{{ status.last_command_size if status else 0 }} acciones</dd></div>
+                <div><dt>Último lote del juego</dt><dd><time data-local="{{ status.last_command_at if status and status.last_command_at else '' }}">{{ status.last_command_at if status and status.last_command_at else 'Todavía no se recibió' }}</time></dd></div>
+                <div><dt>Versión de guardado</dt><dd>{{ status.version if status else 0 }}</dd></div>
+            </dl>
+            <button class="admin-button" id="copy-diagnostics" type="button">Copiar diagnóstico de mi cuenta</button><span id="copy-result" role="status"></span>
+            <textarea id="diagnostic-fallback" readonly hidden aria-label="Diagnóstico para copiar"></textarea>
+        </article>
+    </section>
+    <section class="dashboard-card users-card" id="users">
+        <div class="card-heading"><div><p class="eyebrow">COMUNIDAD</p><h2>Usuarios y permisos</h2></div><span class="table-count">Hasta 50 usuarios por página</span></div>
+        <form method="get" class="user-search">
+            <div class="search-field"><label for="q">Buscar usuario o correo</label><input id="q" name="q" maxlength="254" placeholder="Nombre de usuario o correo electrónico" value="{{ query }}"></div>
+            <div><label for="filter">Mostrar</label><select id="filter" name="filter"><option value="">Todos los usuarios</option>{% for value, label in [('active','Activos'),('blocked','Bloqueados'),('testers','Con pruebas'),('admins','Administradores')] %}<option value="{{ value }}" {% if selected_filter==value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+            <button type="submit" class="admin-button primary-action">Buscar</button>{% if query or selected_filter %}<a href="/admin#users" class="clear-search">Limpiar</a>{% endif %}
         </form>
-        <div class="table-scroll"><table>
-            <thead><tr><th>Usuario / correo</th><th>Estado</th><th>Compras de prueba</th><th>Administración</th></tr></thead>
+        <div class="table-scroll"><table class="users-table">
+            <thead><tr><th>Usuario</th><th>Acceso</th><th>Rol</th><th>Modo de pruebas</th><th>Acciones</th></tr></thead>
             <tbody>{% for user in users %}<tr>
-                <td>{{ user[1] }}<br><small>{{ user[5] or 'Sin correo asociado' }}</small></td>
-                <td>{{ 'Bloqueado' if user[3] else 'Activo' }}{% if not user[2] %}
-                    <form method="post">
-                        <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="user_id" value="{{ user[0] }}">
-                        <input type="hidden" name="action" value="{{ 'enable' if user[3] else 'disable' }}">
-                        <button type="submit">{{ 'Desbloquear' if user[3] else 'Bloquear' }}</button>
-                    </form>{% endif %}
-                </td>
-                <td><strong>{{ 'Habilitadas' if user[6] else 'Deshabilitadas' }}</strong>
-                    <form method="post">
-                        <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="user_id" value="{{ user[0] }}">
-                        <input type="hidden" name="action" value="{{ 'test-disable' if user[6] else 'test-enable' }}">
-                        {% if not user[6] %}<label><input type="checkbox" name="skip_tutorial" value="1"> Omitir tutorial</label>{% endif %}
+                <td><div class="user-cell"><span class="user-avatar">{{ user[1][0]|upper }}</span><div><strong>{{ user[1] }}</strong><small>{{ user[5] or 'Sin correo asociado' }}</small></div></div></td>
+                <td><span class="status-pill {{ 'red' if user[3] else 'green' }}">{{ 'Bloqueado' if user[3] else 'Activo' }}</span></td>
+                <td>{{ 'Administrador' if user[2] else 'Jugador' }}</td>
+                <td><span class="status-pill {{ 'gold' if user[6] else 'neutral' }}">{{ 'Habilitado' if user[6] else 'Desactivado' }}</span></td>
+                <td><details class="user-menu"><summary>Gestionar <span aria-hidden="true">⌄</span></summary><div class="user-menu-body">
+                    <form method="post"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="user_id" value="{{ user[0] }}"><input type="hidden" name="action" value="{{ 'test-disable' if user[6] else 'test-enable' }}">
+                        {% if not user[6] %}<label class="checkbox-label"><input type="checkbox" name="skip_tutorial" value="1"> Omitir tutorial</label>{% endif %}
                         <button type="submit">{{ 'Quitar pruebas' if user[6] else 'Habilitar pruebas' }}</button>
                     </form>
-                </td>
-                <td>{{ 'Administrador' if user[2] else 'Jugador' }}
-                    {% if is_owner and user[0] != account.user_id %}<form method="post">
-                        <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="user_id" value="{{ user[0] }}">
-                        <input type="hidden" name="action" value="{{ 'revoke-admin' if user[2] else 'grant-admin' }}">
-                        <button type="submit">{{ 'Quitar administración' if user[2] else 'Dar administración' }}</button>
-                    </form>{% endif %}
-                </td>
-            </tr>{% else %}<tr><td colspan="4">No se encontraron usuarios.</td></tr>{% endfor %}</tbody>
+                    {% if not user[2] %}<form method="post" data-confirm="{{ '¿Desbloquear esta cuenta?' if user[3] else '¿Bloquear el acceso de esta cuenta?' }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="user_id" value="{{ user[0] }}"><input type="hidden" name="action" value="{{ 'enable' if user[3] else 'disable' }}"><button type="submit">{{ 'Desbloquear' if user[3] else 'Bloquear' }}</button></form>{% endif %}
+                    {% if is_owner and user[0] != account.user_id %}<form method="post" data-confirm="{{ '¿Retirar los permisos de administración?' if user[2] else '¿Conceder acceso de administración a esta cuenta?' }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="user_id" value="{{ user[0] }}"><input type="hidden" name="action" value="{{ 'revoke-admin' if user[2] else 'grant-admin' }}"><button type="submit">{{ 'Quitar administración' if user[2] else 'Dar administración' }}</button></form>{% endif %}
+                </div></details></td>
+            </tr>{% else %}<tr><td colspan="5" class="empty-state"><strong>No se encontraron usuarios</strong><p>Prueba con otro nombre, correo o filtro.</p></td></tr>{% endfor %}</tbody>
         </table></div>
-        {% if next_url %}<p><a href="{{ next_url }}">Siguientes 50 usuarios →</a></p>{% endif %}
-        <p>Después de habilitar o quitar pruebas, el jugador debe recargar su página para actualizar el cliente. Habilitar compras de prueba no otorga acceso a este panel. Solo el administrador principal puede asignar o quitar administradores.</p>
+        <footer class="table-footer"><span>Los cambios de permisos se comprueban en cada petición.</span>{% if next_url %}<a class="admin-button" href="{{ next_url }}#users">Siguientes 50 usuarios →</a>{% endif %}</footer>
     </section>
-</main></body></html>
+    <section class="dashboard-card incidents-card">
+        <div class="card-heading"><div><p class="eyebrow">DIAGNÓSTICO</p><h2>Incidencias recientes del juego</h2></div></div>
+        {% if events %}<ul class="incident-list">{% for event in events %}<li><span class="incident-icon">!</span><div><strong>{{ 'Acción no implementada' if event[0]=='unsupported_command' else 'Error de sincronización' }}</strong><p>{{ event[3] or 'Cuenta no disponible' }} · <code>{{ event[1] }}</code></p></div><time data-epoch="{{ event[2] }}">{{ event[2] }}</time></li>{% endfor %}</ul>{% else %}<p class="empty-incidents">Sin incidencias registradas desde esta versión. Los errores anteriores no se registraban en este panel.</p>{% endif %}
+    </section>
+    <p class="admin-footer">Social Empires · Las compras de prueba no procesan pagos reales.</p>
+</main>
+<script id="diagnostics-data" type="application/json">{{ {'username':account.username,'build':build,'administrator':account.is_admin,'state':status,'incidents':own_events}|tojson }}</script>
+<script src="/static/admin.js"></script>
+</body></html>
