@@ -41,6 +41,10 @@ def bootstrap_admin():
     from server import app
     with app.test_request_context('/'):
         existing = database.account_by_username(username)
+        # If the configured administrator was renamed in the panel, recover
+        # the original account by its email instead of creating a new village.
+        if not existing and configured_email:
+            existing = database.account_by_email(configured_email)
         if existing:
             if not database.account_by_id(existing[0])['is_admin'] and not check_password_hash(existing[1], password):
                 raise RuntimeError('Admin account exists: ADMIN_PASSWORD must match its current password.')

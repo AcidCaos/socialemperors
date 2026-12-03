@@ -183,6 +183,12 @@ def account_by_username(username):
                    (username,)).fetchone()
 
 
+def account_by_email(email):
+    return execute(request_connection(),
+                   'SELECT user_id, password_hash FROM accounts WHERE email=%s',
+                   (email,)).fetchone()
+
+
 def create_account(user_id, username, password_hash, email=None, is_admin=False):
     row = execute(request_connection(), '''INSERT INTO accounts
         (user_id, username, password_hash, email, is_admin) VALUES (%s, %s, %s, %s, %s)
