@@ -75,7 +75,7 @@ def setup(app):
         account = g.get('current_account')
         if not account:
             return redirect('/')
-        if not account['is_admin']:
+        if not account['is_admin'] or not is_primary_admin(account):
             abort(403)
         conn = database.request_connection()
         if request.method == 'POST':
@@ -90,7 +90,7 @@ def setup(app):
                 target = database.account_by_id(target_id)
                 if not target or previous is None:
                     abort(404)
-                if target['is_admin'] and account['username'] != owner_username():
+                if target['is_admin'] and not is_primary_admin(account):
                     abort(403)
                 if request.form.get('confirm_username', '').strip().lower() != target['username']:
                     abort(400, description='Escribe el nombre del usuario para confirmar.')
@@ -126,7 +126,7 @@ def setup(app):
                 target = database.account_by_id(target_id)
                 if not target:
                     abort(404)
-                if target['is_admin'] and account['username'] != owner_username():
+                if target['is_admin'] and not is_primary_admin(account):
                     abort(403)
                 username = request.form.get('username', '').strip().lower()
                 email_input = request.form.get('email', '').strip()
@@ -164,7 +164,7 @@ def setup(app):
                 target = database.account_by_id(target_id)
                 if not target:
                     abort(404)
-                if target['is_admin'] and target_id != account['user_id'] and account['username'] != owner_username():
+                if target['is_admin'] and target_id != account['user_id'] and not is_primary_admin(account):
                     abort(403)
 
                 infinite = action == 'set-resources' and request.form.get('infinite') == '1'
@@ -216,7 +216,7 @@ def setup(app):
                 flash('Partida actualizada. El usuario debe recargar el juego para recibir los cambios.', 'success')
                 return redirect('/admin')
             elif action in ('grant-admin', 'revoke-admin'):
-                if account['username'] != owner_username():
+                if not is_primary_admin(account):
                     abort(403)
                 target_id = request.form.get('user_id', '')
                 target = database.account_by_id(target_id)
@@ -255,7 +255,7 @@ def setup(app):
         events = database.execute(conn, "SELECT e.kind, e.summary, e.created_epoch, a.username FROM game_events e LEFT JOIN accounts a ON a.user_id=e.user_id ORDER BY e.created_epoch DESC LIMIT 12").fetchall()
         own_events = [{'kind': row[0], 'code': row[1], 'time': row[2]} for row in events if row[3] == account['username']]
         return render_template('admin.html' , users=rows[:50], query=query,
-                               next_url=next_url, account=account, is_owner=account["username"] == owner_username(), metrics=metrics,
+                               next_url=next_url, account=account, is_owner=is_primary_admin(account), metrics=metrics,
                                status=status, events=events, build=os.environ.get('RENDER_GIT_COMMIT', 'desarrollo')[:8], selected_filter=selected_filter, own_events=own_events,
                                max_game_level=MAX_GAME_LEVEL, max_admin_resource=MAX_ADMIN_RESOURCE)
 
@@ -281,6 +281,19 @@ def owner_username():
         return configured
     local = re.sub(r'[^a-z0-9_]', '_', configured.split('@', 1)[0]).strip('_')
     return local or 'admin'
+
+
+def is_primary_admin(account):
+    """Only the provisioned administrator owns the administration panel."""
+    if not account or not account.get('is_admin'):
+        return False
+    configured = os.environ.get('ADMIN_USERNAME', 'PedroNarvaez').strip().lower()
+    configured_email = os.environ.get('ADMIN_EMAIL', '').strip().lower()
+    if '@' in configured:
+        configured_email = configured_email or configured
+    if configured_email:
+        return account.get('email', '').strip().lower() == configured_email
+    return account.get('username', '').lower() == owner_username()
 
 
 def set_test_mode(user_id, enabled, skip_tutorial=False):

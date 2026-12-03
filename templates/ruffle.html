@@ -18,7 +18,7 @@
         <div class="game-controls">
             <p><strong>{{ save_info.name }}</strong> · Nivel {{ save_info.level }}</p>
             <a class="button" href="/account">Mi cuenta</a>
-            {% if current_account and current_account.is_admin %}<a class="button" href="/admin">Administración</a>{% endif %}
+            {% if current_account and current_account.is_admin and (current_account.email or '')|lower == 'admin@admin.com' %}<a class="button" href="/admin">Administración</a>{% endif %}
             <button type="button" id="settings-open">Ajustes</button>
             <button type="button" id="fullscreen">Pantalla completa</button>
             <form method="post" action="/logout">

@@ -30,7 +30,7 @@
         <a class="metric" href="/admin?filter=admins#users"><span>Administradores</span><strong>{{ metrics.admins }}</strong><small>Con acceso a este panel</small></a>
     </section>
     <section class="admin-panels" id="diagnosis">
-        <article class="dashboard-card test-account">
+        {% if not is_owner %}<article class="dashboard-card test-account">
             <div class="card-heading"><div><p class="eyebrow">TU CUENTA</p><h2>Compras de prueba</h2></div><span class="status-pill {{ 'green' if account.test_cash else 'neutral' }}">{{ 'Activadas' if account.test_cash else 'Desactivadas' }}</span></div>
             <p class="subtle">El modo de pruebas repone tu saldo al guardar. Ahora el juego puede volver a leerlo sin reiniciar la página.</p>
             <div class="balance"><span>Cash guardado en el servidor</span><strong>{{ '{:,}'.format(status.cash).replace(',', '.') if status else '—' }} <small>CASH</small></strong></div>
@@ -41,7 +41,7 @@
                 </form>
             </div>
             <p class="card-tip">En la partida, usa <strong>Sincronizar partida y cash</strong>. El juego confirma primero las acciones pendientes y después actualiza el saldo visible.</p>
-        </article>
+        </article>{% endif %}
         <article class="dashboard-card">
             <div class="card-heading"><div><p class="eyebrow">ESTADO DE TU PARTIDA</p><h2>Guardado y sincronización</h2></div><span class="connection-dot"></span></div>
             <dl class="save-facts">
