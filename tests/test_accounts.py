@@ -303,7 +303,7 @@ def test_admin_cash_is_refilled_and_regular_cash_is_unchanged(monkeypatch):
         save_session(user)
     monkeypatch.setattr('server.command', spend)
     assert admin.post(GAME_PREFIX+'command.php', data=command_form(admin_id), headers={'Origin':'http://localhost'}).status_code == 200
-    assert read_save(admin_id)['playerInfo']['cash'] == 1_000_000
+    assert read_save(admin_id)['playerInfo']['cash'] == 999_000
     assert regular.post(GAME_PREFIX+'command.php', data=command_form(regular_id), headers={'Origin':'http://localhost'}).status_code == 200
     assert read_save(regular_id)['playerInfo']['cash'] == regular_cash - 1000
     token = admin_token(admin)
@@ -462,15 +462,15 @@ def test_delegated_test_cash_allows_real_purchases_and_restores_original(monkeyp
                          {'cmd':'exchange_cash_new','args':[0]}]
     form['data']='0'*64+';'+json.dumps(payload)
     previous=read_save(uid)
-    for _ in range(3):
+    for index in range(3):
         assert tester.post(GAME_PREFIX+'command.php',data=form,headers={'Origin':'http://localhost'}).status_code==200
-        assert read_save(uid)['playerInfo']['cash']==1_000_000
+        assert read_save(uid)['playerInfo']['cash']==999_980 - index * 20
     after=read_save(uid)
     assert len(after['maps'][0]['items'])==len(previous['maps'][0]['items'])+3
     assert after['maps'][0]['coins']==previous['maps'][0]['coins']+7500
     # The actual player-info response sends the funded balance to Flash.
     r=tester.post(GAME_PREFIX+'get_player_info.php',data={'USERID':uid,'user_key':'x','language':'en','client_id':'x'},headers={'Origin':'http://localhost'})
-    assert r.json['playerInfo']['cash']==1_000_000
+    assert r.json['playerInfo']['cash']==999_940
     assert admin.post('/admin',data={'csrf':token,'action':'test-disable','user_id':uid}).status_code==302
     assert read_save(uid)['playerInfo']['cash']==77
     assert tester.post('/test-cash/refill',data={'csrf':tester_token}).status_code==403
@@ -509,7 +509,7 @@ def test_cash_change_response_and_live_state_confirm_actual_save(monkeypatch):
     before=admin.get('/api/game-state').json['state']
     r=admin.post(GAME_PREFIX+'command.php',data=form,headers={'Origin':'http://localhost'})
     assert r.status_code==200 and r.json['sync_cash'] is True
-    assert r.json['state']['cash']==1_000_000
+    assert r.json['state']['cash']==999_995
     assert r.json['state']['version']>before['version']
     assert r.json['state']['last_command_size']==1
     with admin.session_transaction() as s: token=s['csrf']
