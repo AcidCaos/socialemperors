@@ -739,6 +739,19 @@ def test_super_offer_pack_inventory_survives_reload():
     assert all(response.json['privateState']['gifts'][item_id] == 1 for item_id in (27,28,29,30))
 
 
+def test_move_with_flash_string_coordinates_survives_reload():
+    c=app.test_client(); register(c); uid=user_id(c)
+    before=read_save(uid)
+    item=next(item for item in before['maps'][0]['items'] if len(item) >= 3)
+    payload=json.loads(command_form(uid)['data'][65:])
+    payload['commands']=[{'cmd':'move','args':[str(item[1]),str(item[2]),str(item[0]),'875','-640','0','0','MouseUsed']}]
+    form=command_form(uid); form['data']='0'*64+';'+json.dumps(payload)
+    assert c.post(GAME_PREFIX+'command.php',data=form,headers={'Origin':'http://localhost'}).status_code==200
+    saved=read_save(uid)
+    moved=next(row for row in saved['maps'][0]['items'] if int(row[0]) == int(item[0]) and int(row[1]) == 875 and int(row[2]) == -640)
+    assert moved[1:3] == [875, -640]
+
+
 def test_old_visual_preferences_retired_and_can_be_enabled_again():
     c=app.test_client();register(c);uid=user_id(c)
     with database.connection() as conn:

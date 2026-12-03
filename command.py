@@ -124,18 +124,23 @@ def do_command(USERID, cmd, args):
             save["privateState"]["dragonNestActive"] = 1 
     
     elif cmd == Constant.CMD_MOVE:
-        ix = args[0]
-        iy = args[1]
-        id = args[2]
-        newx = args[3]
-        newy = args[4]
+        ix, iy, id = (int(args[0]), int(args[1]), int(args[2]))
+        newx, newy = (int(args[3]), int(args[4]))
         frame = args[5]
-        town_id = args[6]
+        town_id = int(args[6])
         reason = args[7] # "Unitat", "moveTo", "colisio", "MouseUsed"
         print("Move", str(get_name_from_item_id(id)), "from", f"({ix},{iy})", "to", f"({newx},{newy})")
         map = save["maps"][town_id]
         for item in map["items"]:
-            if item[0] == id and item[1] == ix and item[2] == iy:
+            # Flash has sent these values as both strings and numbers across
+            # client versions. Compare normalized values so an outside unit
+            # is not silently left at its old position on reload.
+            try:
+                matches = int(item[0]) == id and int(item[1]) == ix and int(item[2]) == iy
+            except (TypeError, ValueError):
+                matches = False
+            if matches:
+                item[0] = id
                 item[1] = newx
                 item[2] = newy
                 break
