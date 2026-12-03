@@ -23,8 +23,19 @@ def bootstrap_admin():
     password = os.environ.get('ADMIN_PASSWORD')
     if not password:
         return
-    display_name = os.environ.get('ADMIN_USERNAME', 'PedroNarvaez').strip()
-    username = display_name.lower()
+    configured = os.environ.get('ADMIN_USERNAME', 'PedroNarvaez').strip()
+    # Older Render setups sometimes put the administrator's email in the
+    # ADMIN_USERNAME variable. Keep that deployment usable while retaining a
+    # valid game username for ownership checks and public login.
+    configured_email = os.environ.get('ADMIN_EMAIL', '').strip().lower() or None
+    if '@' in configured:
+        configured_email = configured_email or configured.lower()
+        local = configured.split('@', 1)[0].lower()
+        username = re.sub(r'[^a-z0-9_]', '_', local).strip('_') or 'admin'
+        display_name = local or 'admin'
+    else:
+        display_name = configured
+        username = configured.lower()
     if not re.fullmatch(r'[a-z0-9_]{3,32}', username) or not 10 <= len(password) <= 128:
         raise RuntimeError('ADMIN_USERNAME or ADMIN_PASSWORD has an invalid format.')
     from server import app
@@ -36,9 +47,11 @@ def bootstrap_admin():
             user_id = existing[0]
         else:
             user_id = str(uuid.uuid4())
-            if not database.create_account(user_id, username, generate_password_hash(password, method=PASSWORD_METHOD)):
+            if not database.create_account(user_id, username, generate_password_hash(password, method=PASSWORD_METHOD), configured_email):
                 raise RuntimeError('Admin account was created concurrently. Retry startup.')
             new_village(user_id=user_id, name=display_name)
+        if configured_email and not database.account_by_id(user_id)['email']:
+            database.update_email(user_id, configured_email)
         session['USERID'] = user_id
         account = database.account_by_id(user_id)
         if not account['is_admin']:
@@ -234,7 +247,11 @@ def setup(app):
 
 
 def owner_username():
-    return os.environ.get('ADMIN_USERNAME', 'PedroNarvaez').strip().lower()
+    configured = os.environ.get('ADMIN_USERNAME', 'PedroNarvaez').strip().lower()
+    if '@' not in configured:
+        return configured
+    local = re.sub(r'[^a-z0-9_]', '_', configured.split('@', 1)[0]).strip('_')
+    return local or 'admin'
 
 
 def set_test_mode(user_id, enabled, skip_tutorial=False):

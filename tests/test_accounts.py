@@ -267,6 +267,16 @@ def test_admin_bootstrap_and_public_escalation_is_blocked(monkeypatch):
         assert check_password_hash(conn.execute('SELECT password_hash FROM accounts WHERE is_admin=1').fetchone()[0], 'private-admin-password')
 
 
+def test_admin_bootstrap_accepts_email_in_username_setting(monkeypatch):
+    monkeypatch.setenv('ADMIN_USERNAME', 'admin@admin.com')
+    monkeypatch.setenv('ADMIN_PASSWORD', 'private-admin-password')
+    from administration import bootstrap_admin
+    bootstrap_admin()
+    with database.connection() as conn:
+        row = conn.execute('SELECT username, email, is_admin FROM accounts').fetchone()
+    assert tuple(row) == ('admin', 'admin@admin.com', 1)
+
+
 def test_admin_cash_is_refilled_and_regular_cash_is_unchanged(monkeypatch):
     admin = provision_admin(monkeypatch)
     regular = app.test_client()
