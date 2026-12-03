@@ -151,7 +151,7 @@ def setup(app):
     def account_settings():
         account = g.get('current_account')
         if not account:
-            return redirect('/')
+            return redirect('/?next=/account')
         if account.get('is_admin') and (account.get('email') or '').strip().lower() == 'admin@admin.com':
             return redirect('/admin')
         error, success, status = None, None, 200
@@ -182,6 +182,9 @@ def account_form(registering=False):
                                error='Configura DATABASE_URL de Neon en Render para habilitar las cuentas.'), 503
     if request.method == 'GET' and session.get('USERID'):
         return redirect('/play.html')
+    next_url = request.form.get('next', '') if request.method == 'POST' else request.args.get('next', '')
+    if not next_url.startswith('/') or next_url.startswith('//'):
+        next_url = ''
     if request.method == 'POST':
         if not valid_csrf():
             abort(400, description='El formulario expiró. Recarga la página.')
@@ -226,8 +229,8 @@ def account_form(registering=False):
             session['session_version'] = database.account_by_id(user_id)['session_version']
             session['GAMEVERSION'] = 'SocialEmpires0926bsec.swf'
             csrf_token()
-            return redirect('/play.html')
-    return render_template('account.html', registering=registering, error=error), status
+            return redirect(next_url or '/play.html')
+    return render_template('account.html', registering=registering, error=error, next_url=next_url), status
 
 
 def normalize_email(value):

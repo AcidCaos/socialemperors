@@ -15,6 +15,7 @@
     {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
     <form method="post">
         <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
         <label for="username">{{ 'Nombre de usuario' if registering else 'Correo o nombre de usuario' }}</label>
         <input id="username" name="username" required maxlength="{{ 32 if registering else 254 }}"
                {% if registering %}minlength="3" pattern="[A-Za-z0-9_]{3,32}"{% endif %}
