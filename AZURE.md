@@ -6,10 +6,10 @@ La aplicación se puede ejecutar como contenedor Linux y conservar Neon como bas
 
 ```bash
 az login
-az group create --name socialempires-rg --location eastus
-az acr create --resource-group socialempires-rg --name socialempiresacr --sku Basic
+az group create --name socialempires-rg --location brazilsouth
+az acr create --resource-group socialempires-rg --name socialempiresacr --location brazilsouth --sku Basic
 az acr build --registry socialempiresacr --image socialempires:latest .
-az appservice plan create --name socialempires-plan --resource-group socialempires-rg --is-linux --sku B1
+az appservice plan create --name socialempires-plan --resource-group socialempires-rg --location brazilsouth --is-linux --sku B1
 az webapp create --resource-group socialempires-rg --plan socialempires-plan \
   --name NOMBRE_UNICO_SOCIALEMPIRES --deployment-container-image-name \
   socialempiresacr.azurecr.io/socialempires:latest
@@ -29,3 +29,7 @@ az webapp config container set --resource-group socialempires-rg \
 ```
 
 No guardes las contraseñas ni `DATABASE_URL` en GitHub. Configúralas en Azure App Settings. El endpoint `/healthz` comprueba también la conexión con Neon.
+
+## Neon en Brasil
+
+Crea el proyecto Neon en la región brasileña disponible en tu cuenta (normalmente AWS São Paulo / `sa-east-1`) y copia su cadena `DATABASE_URL` completa en Azure App Settings. Neon no cambia de región automáticamente: si la base actual está en otra región, crea una nueva en Brasil y migra los datos antes de cambiar la variable.
