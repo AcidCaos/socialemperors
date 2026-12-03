@@ -83,7 +83,42 @@ def setup(app):
                 abort(400)
             action = request.form.get('action')
             g.game_transaction = True  # Failed admin operations must roll back too.
-            if action in ('reset-password', 'reset-game'):
+            if action == 'create-account':
+                username = request.form.get('username', '').strip().lower()
+                email_input = request.form.get('email', '').strip()
+                email = normalize_email(email_input) if email_input else None
+                password = request.form.get('password', '')
+                if not re.fullmatch(r'[a-z0-9_]{3,32}', username):
+                    abort(400, description='El usuario debe tener entre 3 y 32 letras, números o guiones bajos.')
+                if email_input and not email:
+                    abort(400, description='Introduce un correo electrónico válido.')
+                if not 10 <= len(password) <= 128:
+                    abort(400, description='La contraseña debe tener entre 10 y 128 caracteres.')
+                if database.account_by_username(username):
+                    abort(409, description='Ese nombre de usuario ya está ocupado.')
+                if email and database.execute(conn, 'SELECT user_id FROM accounts WHERE email=%s', (email,)).fetchone():
+                    abort(409, description='Ese correo ya está asociado a otra cuenta.')
+                user_id = str(uuid.uuid4())
+                if not database.create_account(user_id, username, generate_password_hash(password, method=PASSWORD_METHOD), email):
+                    abort(409, description='No se pudo crear la cuenta; inténtalo nuevamente.')
+                new_village(user_id=user_id, name=username)
+                database.record_event(conn, user_id, 'admin_action', 'account_created by ' + account['username'])
+                flash('Usuario creado correctamente.', 'success')
+                return redirect('/admin#users')
+            elif action == 'delete-account':
+                target_id = request.form.get('user_id', '')
+                target = database.account_by_id(target_id)
+                if not target:
+                    abort(404)
+                if target['is_admin'] or target_id == account['user_id'] or target['username'] == owner_username():
+                    abort(400, description='No puedes eliminar una cuenta administradora.')
+                if request.form.get('confirm_username', '').strip().lower() != target['username']:
+                    abort(400, description='Escribe el nombre del usuario para confirmar la eliminación.')
+                if not database.delete_account(target_id):
+                    abort(404)
+                flash('Usuario eliminado junto con su partida y datos asociados.', 'success')
+                return redirect('/admin#users')
+            elif action in ('reset-password', 'reset-game'):
                 target_id = request.form.get('user_id', '')
                 # Serialize with gameplay and other maintenance operations.
                 previous = database.load_save(target_id, lock=True)

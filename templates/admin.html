@@ -63,6 +63,13 @@
     </section>
     <section class="dashboard-card users-card" id="users">
         <div class="card-heading"><div><p class="eyebrow">COMUNIDAD</p><h2>Usuarios y permisos</h2></div><span class="table-count">Hasta 50 usuarios por página</span></div>
+        <details class="create-user-panel" open><summary>Crear usuario</summary><form method="post" class="create-user-form">
+            <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="create-account">
+            <label>Usuario<input name="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_]+" autocomplete="off"></label>
+            <label>Correo electrónico<input name="email" type="email" maxlength="254" autocomplete="email"></label>
+            <label>Contraseña<input name="password" type="password" required minlength="10" maxlength="128" autocomplete="new-password"></label>
+            <button type="submit" class="admin-button primary-action">Crear usuario</button>
+        </form></details>
         <form method="get" class="user-search">
             <div class="search-field"><label for="q">Buscar usuario o correo</label><input id="q" name="q" maxlength="254" placeholder="Nombre de usuario o correo electrónico" value="{{ query }}"></div>
             <div><label for="filter">Mostrar</label><select id="filter" name="filter"><option value="">Todos los usuarios</option>{% for value, label in [('active','Activos'),('blocked','Bloqueados'),('testers','Con pruebas'),('admins','Administradores')] %}<option value="{{ value }}" {% if selected_filter==value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
@@ -128,6 +135,7 @@
                     </details>
                     {% endif %}
                     {% if not user[2] %}<form method="post" data-confirm="{{ '¿Desbloquear esta cuenta?' if user[3] else '¿Bloquear el acceso de esta cuenta?' }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="user_id" value="{{ user[0] }}"><input type="hidden" name="action" value="{{ 'enable' if user[3] else 'disable' }}"><button type="submit">{{ 'Desbloquear' if user[3] else 'Bloquear' }}</button></form>{% endif %}
+                    {% if not user[2] and user[0] != account.user_id %}<details class="maintenance-action delete-action"><summary>Eliminar usuario</summary><form method="post" data-confirm="¿Eliminar definitivamente esta cuenta y su partida? Esta acción no se puede deshacer."><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="user_id" value="{{ user[0] }}"><input type="hidden" name="action" value="delete-account"><label>Escribe el usuario<input name="confirm_username" required autocomplete="off" placeholder="{{ user[1] }}"></label><button type="submit" class="danger-action">Eliminar definitivamente</button></form></details>{% endif %}
                     {% if is_owner and user[0] != account.user_id %}<form method="post" data-confirm="{{ '¿Retirar los permisos de administración?' if user[2] else '¿Conceder acceso de administración a esta cuenta?' }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="user_id" value="{{ user[0] }}"><input type="hidden" name="action" value="{{ 'revoke-admin' if user[2] else 'grant-admin' }}"><button type="submit">{{ 'Quitar administración' if user[2] else 'Dar administración' }}</button></form>{% endif %}
                 </div></details></td>
             </tr>{% else %}<tr><td colspan="5" class="empty-state"><strong>No se encontraron usuarios</strong><p>Prueba con otro nombre, correo o filtro.</p></td></tr>{% endfor %}</tbody>

@@ -191,6 +191,18 @@ def create_account(user_id, username, password_hash, email=None):
     return row is not None
 
 
+def delete_account(user_id):
+    """Remove an account and its private game data in one transaction."""
+    conn = request_connection()
+    exists = execute(conn, 'SELECT user_id FROM accounts WHERE user_id=%s', (user_id,)).fetchone()
+    if not exists:
+        return False
+    for table in ('command_receipts', 'save_backups', 'game_events', 'game_saves'):
+        execute(conn, f'DELETE FROM {table} WHERE user_id=%s', (user_id,))
+    execute(conn, 'DELETE FROM accounts WHERE user_id=%s', (user_id,))
+    return True
+
+
 def account_by_id(user_id):
     row = execute(request_connection(), """SELECT user_id, username, is_admin,
         disabled, test_cash, test_cash_original, email, session_version, game_generation FROM accounts WHERE user_id=%s""",
