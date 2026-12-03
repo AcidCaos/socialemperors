@@ -14,6 +14,7 @@
         <img src="/img/logo.png" alt="Social Empires">
         <div class="game-controls">
             <p><strong>{{ save_info.name }}</strong> · Nivel {{ save_info.level }}</p>
+            <a class="button" href="/account">Mi cuenta</a>
             {% if current_account and current_account.is_admin %}<a class="button" href="/admin">Administración</a>{% endif %}
             <button type="button" id="fullscreen">Pantalla completa</button>
             <form method="post" action="/logout">
@@ -22,6 +23,16 @@
             </form>
         </div>
     </header>
+    {% if current_account and current_account.test_cash %}
+    <section class="test-mode-banner" aria-label="Modo de pruebas">
+        <strong>Modo de pruebas activo · Cash de prueba: 1.000.000</strong>
+        <span>El saldo se repone al procesar tus compras. Si el juego muestra otro saldo, sincroniza para volver a cargarlo.</span>
+        <form method="post" action="/test-cash/refill">
+            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+            <button type="submit">Sincronizar cash y recargar juego</button>
+        </form>
+    </section>
+    {% endif %}
     <div id="game-frame"><div id="ruffle"></div></div>
     <p id="game-error" class="form-error" role="alert" hidden></p>
     <p class="game-note">El juego se ajusta al ancho de tu pantalla. Para más espacio, gira tu dispositivo o usa pantalla completa. Algunos controles del juego original requieren ratón.</p>

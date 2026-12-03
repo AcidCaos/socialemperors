@@ -62,17 +62,27 @@ def setup(app):
             if not valid_csrf():
                 abort(400)
             action = request.form.get('action')
-            if action == 'test-cash':
-                # Lock the same save row as game commands to avoid lost progress.
-                save = lock_session(account['user_id'])
-                account = database.account_by_id(account['user_id'])
-                enabled = not account['test_cash']
-                original = account['test_cash_original'] if not enabled else int(save['playerInfo']['cash'])
-                database.execute(conn, '''UPDATE accounts SET test_cash=%s,
-                    test_cash_original=%s WHERE user_id=%s''',
-                    (int(enabled), original, account['user_id']))
-                save['playerInfo']['cash'] = TEST_CASH if enabled else original
-                database.write_save(account['user_id'], save)
+            g.game_transaction = True  # Failed admin operations must roll back too.
+            if action in ('test-cash', 'test-enable', 'test-disable', 'refill'):
+                target_id = request.form.get('user_id') or account['user_id']
+                target = database.account_by_id(target_id)
+                if not target:
+                    abort(404)
+                if action == 'refill' and not target['test_cash']:
+                    abort(400)
+                enabled = action in ('test-enable', 'refill') or (action == 'test-cash' and not target['test_cash'])
+                set_test_mode(target_id, enabled, request.form.get('skip_tutorial') == '1')
+            elif action in ('grant-admin', 'revoke-admin'):
+                if account['username'] != owner_username():
+                    abort(403)
+                target_id = request.form.get('user_id', '')
+                target = database.account_by_id(target_id)
+                if not target:
+                    abort(404)
+                if target_id == account['user_id'] or target['username'] == owner_username():
+                    abort(400, description='No puedes quitar ni cambiar el administrador principal.')
+                database.execute(conn, 'UPDATE accounts SET is_admin=%s WHERE user_id=%s',
+                                 (int(action == 'grant-admin'), target_id))
             elif action in ('disable', 'enable'):
                 target = database.account_by_id(request.form.get('user_id', ''))
                 if not target:
@@ -84,12 +94,49 @@ def setup(app):
             else:
                 abort(400)
             return redirect('/admin')
-        query = request.args.get('q', '').strip().lower()[:32]
+        query = request.args.get('q', '').strip().lower()[:254]
         after = request.args.get('after', '')[:32]
         pattern = query.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_') + '%'
         rows = database.execute(conn, '''SELECT user_id, username, is_admin, disabled,
-            created_at FROM accounts WHERE username > %s AND username LIKE %s ESCAPE '\\'
-            ORDER BY username LIMIT 51''', (after, pattern)).fetchall()
+            created_at, email, test_cash FROM accounts WHERE username > %s AND (username LIKE %s ESCAPE '\\' OR email LIKE %s ESCAPE '\\')
+            ORDER BY username LIMIT 51''', (after, pattern, pattern)).fetchall()
         next_url = '/admin?' + urlencode({'q': query, 'after': rows[49][1]}) if len(rows) > 50 else None
         return render_template('admin.html', users=rows[:50], query=query,
-                               next_url=next_url, account=account)
+                               next_url=next_url, account=account, is_owner=account["username"] == owner_username())
+
+    @app.post('/test-cash/refill')
+    def refill_test_cash():
+        account = g.get('current_account')
+        if not account:
+            abort(401)
+        if not account['test_cash']:
+            abort(403)
+        if not valid_csrf():
+            abort(400)
+        g.game_transaction = True
+        set_test_mode(account['user_id'], True)
+        return redirect('/play.html')
+
+
+def owner_username():
+    return os.environ.get('ADMIN_USERNAME', 'PedroNarvaez').strip().lower()
+
+
+def set_test_mode(user_id, enabled, skip_tutorial=False):
+    # Read raw saved cash under the same lock used by gameplay. Do not inject the
+    # actor's test flags into somebody else's save or replace their real balance.
+    save = database.load_save(user_id, lock=True)
+    if save is None:
+        abort(404)
+    target = database.account_by_id(user_id)
+    original = target['test_cash_original'] if target['test_cash'] else int(save['playerInfo']['cash'])
+    database.execute(database.request_connection(), 'UPDATE accounts SET test_cash=%s, test_cash_original=%s WHERE user_id=%s',
+                     (int(enabled), original, user_id))
+    save['playerInfo']['cash'] = TEST_CASH if enabled else original
+    if enabled and skip_tutorial:
+        save['playerInfo']['completed_tutorial'] = 1
+        save['privateState']['dragonNestActive'] = 1
+    database.write_save(user_id, save)
+    if user_id == session.get('USERID'):
+        g.current_account = database.account_by_id(user_id)
+        g.setdefault('game_saves', {})[user_id] = save

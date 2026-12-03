@@ -43,7 +43,7 @@ def csrf(client, path='/'):
 
 def register(client, username='pedro', password='strong-pass-123'):
     return client.post('/register', data={
-        'csrf': csrf(client, '/register'), 'username': username, 'password': password})
+        'csrf': csrf(client, '/register'), 'username': username, 'email': username.lower()+'@example.com', 'password': password})
 
 
 def user_id(client):
@@ -246,13 +246,13 @@ def test_admin_bootstrap_and_public_escalation_is_blocked(monkeypatch):
     assert register(c, 'PedroNarvaez').status_code == 409
     admin = provision_admin(monkeypatch)
     uid = user_id(admin)
-    assert read_save(uid)['playerInfo']['cash'] == 2_000_000_000
+    assert read_save(uid)['playerInfo']['cash'] == 1_000_000
     r = admin.get('/admin')
     assert r.status_code == 200 and r.headers['Cache-Control'] == 'no-store'
     regular = app.test_client()
     token = csrf(regular, '/register')
     assert regular.post('/register',data={'csrf':token, 'username':'normal_player',
-            'password':'strong-pass-123','is_admin':'1','test_cash':'1'}).status_code == 302
+            'password':'strong-pass-123','email':'normal_player@example.com','is_admin':'1','test_cash':'1'}).status_code == 302
     assert regular.get('/admin').status_code == 403
     assert regular.post('/admin', data={'csrf':admin_token(admin), 'action':'test-cash'}).status_code == 403
     assert admin.post('/admin', data={'action':'test-cash'}).status_code == 400
@@ -277,14 +277,14 @@ def test_admin_cash_is_refilled_and_regular_cash_is_unchanged(monkeypatch):
         save_session(user)
     monkeypatch.setattr('server.command', spend)
     assert admin.post(GAME_PREFIX+'command.php', data=command_form(admin_id), headers={'Origin':'http://localhost'}).status_code == 200
-    assert read_save(admin_id)['playerInfo']['cash'] == 2_000_000_000
+    assert read_save(admin_id)['playerInfo']['cash'] == 1_000_000
     assert regular.post(GAME_PREFIX+'command.php', data=command_form(regular_id), headers={'Origin':'http://localhost'}).status_code == 200
     assert read_save(regular_id)['playerInfo']['cash'] == regular_cash - 1000
     token = admin_token(admin)
     assert admin.post('/admin',data={'csrf':token,'action':'test-cash'}).status_code == 302
     assert read_save(admin_id)['playerInfo']['cash'] == 0
     assert admin.post('/admin',data={'csrf':token,'action':'test-cash'}).status_code == 302
-    assert read_save(admin_id)['playerInfo']['cash'] == 2_000_000_000
+    assert read_save(admin_id)['playerInfo']['cash'] == 1_000_000
 
 
 def test_admin_can_block_and_unblock_accounts(monkeypatch):
@@ -310,3 +310,111 @@ def test_initial_game_batch_can_exceed_200_commands():
     payload['commands']=[{'cmd':'game_status','args':['test']} for _ in range(300)]
     form['data']='0'*64+';'+json.dumps(payload)
     assert c.post(GAME_PREFIX+'command.php',data=form,headers={'Origin':'http://localhost'}).status_code == 200
+
+
+def test_email_registration_login_and_case_insensitive_uniqueness():
+    a, b = app.test_client(), app.test_client()
+    token = csrf(a, '/register')
+    assert a.post('/register', data={'csrf':token,'username':'email_player',
+        'email':'not-an-email','password':'strong-pass-123'}).status_code == 400
+    assert a.post('/register', data={'csrf':token,'username':'email_player',
+        'email':'Player@Example.COM','password':'strong-pass-123'}).status_code == 302
+    uid = user_id(a)
+    logout(a)
+    assert a.post('/',data={'csrf':csrf(a),'username':'PLAYER@example.com',
+        'password':'strong-pass-123'}).status_code == 302
+    assert user_id(a) == uid
+    assert b.post('/register',data={'csrf':csrf(b,'/register'),'username':'another_player',
+        'email':'player@example.com','password':'strong-pass-123'}).status_code == 409
+    with database.connection() as conn:
+        assert database.execute(conn,'SELECT email FROM accounts WHERE user_id=%s',(uid,)).fetchone()[0] == 'player@example.com'
+
+
+def test_existing_account_can_add_email_with_password_without_losing_progress():
+    from werkzeug.security import generate_password_hash
+    uid = str(uuid.uuid4())
+    with app.test_request_context('/'):
+        assert database.create_account(uid,'legacy_user',generate_password_hash('strong-pass-123'))
+        from sessions import new_village
+        new_village(uid,'Existing empire')
+        database.request_connection().commit()
+    c = app.test_client()
+    assert c.post('/',data={'csrf':csrf(c),'username':'legacy_user','password':'strong-pass-123'}).status_code == 302
+    saved = read_save(uid)
+    html = c.get('/account').get_data(as_text=True)
+    token = re.search(r'name="csrf" value="([^"]+)"',html).group(1)
+    assert c.post('/account',data={'csrf':token,'email':'legacy@example.com','password':'wrong-password'}).status_code == 400
+    assert c.post('/account',data={'csrf':token,'email':'legacy@example.com','password':'strong-pass-123'}).status_code == 200
+    assert read_save(uid) == saved
+    logout(c)
+    assert c.post('/',data={'csrf':csrf(c),'username':'legacy@example.com','password':'strong-pass-123'}).status_code == 302
+    assert user_id(c)==uid
+    other=app.test_client(); register(other,'other_email')
+    assert c.post('/account',data={'csrf':token,'email':'other_email@example.com','password':'strong-pass-123'}).status_code == 400  # old CSRF after re-login
+    with c.session_transaction() as s: token=s['csrf']
+    assert c.post('/account',data={'csrf':token,'email':'other_email@example.com','password':'strong-pass-123'}).status_code == 409
+    assert c.get('/account').status_code == 200
+    with database.connection() as conn:
+        assert database.execute(conn,'SELECT email FROM accounts WHERE user_id=%s',(uid,)).fetchone()[0]=='legacy@example.com'
+
+
+def test_delegated_test_cash_allows_real_purchases_and_restores_original(monkeypatch):
+    admin = provision_admin(monkeypatch)
+    tester = app.test_client(); register(tester,'cash_tester')
+    uid=user_id(tester); token=admin_token(admin)
+    # Preserve a real starting balance, including when enable is repeated.
+    with database.connection() as conn:
+        payload=read_save(uid)
+        payload['playerInfo']['cash']=77
+        database.execute(conn,'UPDATE game_saves SET payload=%s WHERE user_id=%s',(json.dumps(payload),uid))
+    for _ in range(2):
+        assert admin.post('/admin',data={'csrf':token,'action':'test-enable','user_id':uid}).status_code==302
+    assert tester.get('/admin').status_code==403
+    assert b'Modo de pruebas activo' in tester.get('/play.html').data
+    assert tester.post('/test-cash/refill',data={}).status_code==400
+    with tester.session_transaction() as s: tester_token=s['csrf']
+    assert tester.post('/test-cash/refill',data={'csrf':tester_token}).status_code==302
+    form=command_form(uid); payload=json.loads(form['data'][65:])
+    payload['commands']=[{'cmd':'buy','args':[27,10,10,0,0,False,1,'test']},
+                         {'cmd':'exchange_cash_new','args':[0]}]
+    form['data']='0'*64+';'+json.dumps(payload)
+    previous=read_save(uid)
+    for _ in range(3):
+        assert tester.post(GAME_PREFIX+'command.php',data=form,headers={'Origin':'http://localhost'}).status_code==200
+        assert read_save(uid)['playerInfo']['cash']==1_000_000
+    after=read_save(uid)
+    assert len(after['maps'][0]['items'])==len(previous['maps'][0]['items'])+3
+    assert after['maps'][0]['coins']==previous['maps'][0]['coins']+7500
+    # The actual player-info response sends the funded balance to Flash.
+    r=tester.post(GAME_PREFIX+'get_player_info.php',data={'USERID':uid,'user_key':'x','language':'en','client_id':'x'},headers={'Origin':'http://localhost'})
+    assert r.json['playerInfo']['cash']==1_000_000
+    assert admin.post('/admin',data={'csrf':token,'action':'test-disable','user_id':uid}).status_code==302
+    assert read_save(uid)['playerInfo']['cash']==77
+    assert tester.post('/test-cash/refill',data={'csrf':tester_token}).status_code==403
+    assert b'Modo de pruebas activo' not in tester.get('/play.html').data
+
+
+def test_owner_can_delegate_admin_but_other_admins_cannot_escalate(monkeypatch):
+    owner=provision_admin(monkeypatch)
+    delegate=app.test_client(); register(delegate,'delegate_admin')
+    third=app.test_client(); register(third,'third_player')
+    uid=user_id(delegate); token=admin_token(owner)
+    assert owner.post('/admin',data={'csrf':token,'action':'grant-admin','user_id':uid}).status_code==302
+    assert delegate.get('/admin').status_code==200
+    other_token=admin_token(delegate)
+    assert delegate.post('/admin',data={'csrf':other_token,'action':'grant-admin','user_id':user_id(third)}).status_code==403
+    assert delegate.post('/admin',data={'csrf':other_token,'action':'revoke-admin','user_id':user_id(owner)}).status_code==403
+    assert owner.post('/admin',data={'csrf':token,'action':'revoke-admin','user_id':user_id(owner)}).status_code==400
+    assert owner.post('/admin',data={'csrf':token,'action':'revoke-admin','user_id':uid}).status_code==302
+    assert delegate.get('/admin').status_code==403
+
+
+def test_enabling_tests_can_explicitly_skip_tutorial(monkeypatch):
+    admin=provision_admin(monkeypatch)
+    tester=app.test_client(); register(tester,'tutorial_tester')
+    uid=user_id(tester); token=admin_token(admin)
+    before=read_save(uid)['playerInfo']['completed_tutorial']
+    assert admin.post('/admin',data={'csrf':token,'action':'test-enable','user_id':uid}).status_code==302
+    assert read_save(uid)['playerInfo']['completed_tutorial']==before
+    assert admin.post('/admin',data={'csrf':token,'action':'test-enable','user_id':uid,'skip_tutorial':'1'}).status_code==302
+    assert read_save(uid)['playerInfo']['completed_tutorial']==1

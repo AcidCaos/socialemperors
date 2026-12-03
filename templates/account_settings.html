@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Mi cuenta · Social Empires</title><link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="account-page"><main class="account-card">
+    <h1>Mi cuenta</h1>
+    <p>Usuario: <strong>{{ account.username }}</strong></p>
+    {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+    {% if success %}<p role="status">{{ success }}</p>{% endif %}
+    <form method="post">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <label for="email">Correo electrónico</label>
+        <input id="email" name="email" type="email" required maxlength="254" autocomplete="email" value="{{ account.email or '' }}">
+        <label for="password">Contraseña actual</label>
+        <input id="password" name="password" type="password" required maxlength="128" autocomplete="current-password">
+        <button type="submit">Guardar correo</button>
+    </form>
+    <p>El correo permite iniciar sesión. Esta versión no envía mensajes de verificación ni de recuperación de contraseña.</p>
+    <a href="/play.html">Volver al juego</a>
+</main></body></html>

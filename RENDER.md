@@ -98,9 +98,9 @@ Inicia sesión con `PedroNarvaez` y esa contraseña. Entra en **Administración*
 jugadores. Una cuenta bloqueada pierde acceso en su siguiente petición. No se
 permite bloquear administradores desde el panel.
 
-El modo de prueba mantiene 2.000.000.000 de cash (un valor compatible con los
-enteros del cliente Flash), reponiéndolo durante los comandos y al guardar. Solo
-funciona si la cuenta tiene permisos de administrador y el modo está activado.
+El modo de prueba mantiene 1.000.000 de cash (un valor compatible con los
+enteros del cliente Flash), reponiéndolo durante los comandos y al guardar. Funciona en administradores o jugadores a los que un administrador habilite
+explícitamente las compras de prueba.
 Al desactivarlo en el panel se restaura el saldo anterior a la prueba; recarga el
 juego para actualizar la pantalla. No es un número IEEE infinito, que rompería
 la serialización y algunos cálculos del juego.
@@ -109,3 +109,36 @@ Una vez creada la cuenta puedes quitar `ADMIN_PASSWORD` de las variables de
 Render y volver a desplegar: la cuenta conserva su contraseña y sus permisos en
 Neon. Conserva `ADMIN_USERNAME` para que el nombre siga reservado. No guardes
 contraseñas ni conexiones de Neon en archivos del repositorio.
+
+
+## Correo, permisos y compras de prueba
+
+El registro público requiere usuario, correo y contraseña. El correo se valida y
+normaliza y tiene un índice único; se puede iniciar sesión con correo o usuario.
+Las cuentas anteriores conservan sus partidas y su acceso por nombre. Desde
+**Mi cuenta** (`/account`) pueden asociar un correo proporcionando su contraseña
+actual. No se envían correos de confirmación ni recuperación en esta versión.
+
+En `/admin`, busca por nombre o correo y selecciona **Habilitar pruebas** para
+la cuenta deseada. El permiso no convierte al jugador en administrador. La
+opción explícita **Omitir tutorial** permite probar la tienda sin completar el
+tutorial; no se revierte ese progreso al desactivar las pruebas.
+
+El saldo de pruebas ahora es 1.000.000: deja margen a las operaciones numéricas
+del cliente Flash. Se repone al leer el estado, durante los comandos y al guardar.
+La cuenta autorizada muestra un aviso visible y el botón **Sincronizar cash y
+recargar juego**, que guarda el saldo y vuelve a cargar el cliente. El cliente
+original puede descontar visualmente el precio de una compra hasta su próxima
+recarga; el servidor mantiene el saldo de prueba. Al quitar el permiso desaparece
+el botón y se restaura el saldo original, incluso si se habilitó más de una vez.
+Los objetos adquiridos durante las pruebas permanecen en la partida.
+
+El administrador principal indicado por `ADMIN_USERNAME` puede usar **Dar
+administración** o **Quitar administración** en otras cuentas. Los administradores
+delegados pueden gestionar jugadores y sus pruebas, pero no asignar roles. Nadie
+puede quitar el rol del administrador principal desde el panel. Los permisos se
+comprueban en cada petición y no se confían a campos del formulario o la cookie.
+
+La migración añade la columna `email` sin borrar cuentas ni partidas. Las pruebas
+incluyen compras reales de objetos con cash y cambios de cash a monedas a través
+del motor del juego, con usuarios delegados y sin sustituir la función de compra.

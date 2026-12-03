@@ -121,10 +121,10 @@ def save_session(USERID):
     database.write_save(USERID, village)
 
 
-TEST_CASH = 2_000_000_000  # Below the original Flash client's signed 32-bit limit.
+TEST_CASH = 1_000_000  # Leaves room for arithmetic performed by the original Flash client.
 
 
 def enforce_test_cash(save):
     account = g.get('current_account')
-    if save is not None and account and account['is_admin'] and account['test_cash']:
+    if save is not None and account and not account['disabled'] and account['test_cash']:
         save['playerInfo']['cash'] = TEST_CASH

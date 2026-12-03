@@ -81,7 +81,7 @@ def initialize():
             PRIMARY KEY (bucket, window_start)
         )''')
         # Additive migration for existing deployments; no account/save is removed.
-        columns = {'is_admin': 'INTEGER NOT NULL DEFAULT 0',
+        columns = {'email': 'TEXT', 'is_admin': 'INTEGER NOT NULL DEFAULT 0',
                    'disabled': 'INTEGER NOT NULL DEFAULT 0',
                    'test_cash': 'INTEGER NOT NULL DEFAULT 0',
                    'test_cash_original': 'BIGINT NOT NULL DEFAULT 0'}
@@ -93,6 +93,7 @@ def initialize():
             for name, definition in columns.items():
                 if name not in existing:
                     conn.execute(f'ALTER TABLE accounts ADD COLUMN {name} {definition}')
+        conn.execute('CREATE UNIQUE INDEX IF NOT EXISTS accounts_email_unique ON accounts (email) WHERE email IS NOT NULL')
         conn.execute('CREATE INDEX IF NOT EXISTS auth_attempts_expiry ON auth_attempts (window_start)')
     print('Account and save tables ready.')
 
@@ -148,17 +149,38 @@ def account_by_username(username):
                    (username,)).fetchone()
 
 
-def create_account(user_id, username, password_hash):
+def create_account(user_id, username, password_hash, email=None):
     row = execute(request_connection(), '''INSERT INTO accounts
-        (user_id, username, password_hash) VALUES (%s, %s, %s)
-        ON CONFLICT (username) DO NOTHING RETURNING user_id''',
-        (user_id, username, password_hash)).fetchone()
+        (user_id, username, password_hash, email) VALUES (%s, %s, %s, %s)
+        ON CONFLICT DO NOTHING RETURNING user_id''',
+        (user_id, username, password_hash, email)).fetchone()
     return row is not None
 
 
 def account_by_id(user_id):
     row = execute(request_connection(), """SELECT user_id, username, is_admin,
-        disabled, test_cash, test_cash_original FROM accounts WHERE user_id=%s""",
+        disabled, test_cash, test_cash_original, email FROM accounts WHERE user_id=%s""",
         (user_id,)).fetchone()
-    keys = ('user_id', 'username', 'is_admin', 'disabled', 'test_cash', 'test_cash_original')
+    keys = ('user_id', 'username', 'is_admin', 'disabled', 'test_cash', 'test_cash_original', 'email')
     return dict(zip(keys, row)) if row else None
+
+
+def account_by_login(identifier):
+    return execute(request_connection(),
+                   'SELECT user_id, password_hash FROM accounts WHERE username=%s OR email=%s',
+                   (identifier, identifier)).fetchone()
+
+
+def update_email(user_id, email):
+    conn = request_connection()
+    conn.execute('SAVEPOINT email_change')
+    try:
+        execute(conn, 'UPDATE accounts SET email=%s WHERE user_id=%s', (email, user_id))
+    except Exception as error:
+        conn.execute('ROLLBACK TO SAVEPOINT email_change')
+        conn.execute('RELEASE SAVEPOINT email_change')
+        if isinstance(error, sqlite3.IntegrityError) or getattr(error, 'sqlstate', None) == '23505':
+            return False
+        raise
+    conn.execute('RELEASE SAVEPOINT email_change')
+    return True

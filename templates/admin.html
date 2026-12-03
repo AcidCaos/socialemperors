@@ -1,48 +1,61 @@
 <!doctype html>
 <html lang="es">
 <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Administración · Social Empires</title>
-    <link rel="stylesheet" href="/css/app.css">
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Administración · Social Empires</title><link rel="stylesheet" href="/css/app.css">
 </head>
-<body class="game-page">
-<main class="game-shell admin-page">
+<body class="game-page"><main class="game-shell admin-page">
     <header class="game-header"><h1>Administración</h1><a class="button" href="/play.html">Volver al juego</a></header>
     <section class="admin-card">
         <h2>Tu cuenta de prueba: {{ account.username }}</h2>
-        <p>Cash ilimitado: <strong>{{ 'Activado' if account.test_cash else 'Desactivado' }}</strong>.</p>
-        <p>Al activarlo, tu saldo se repone a 2.000.000.000 antes y después de cada lote de acciones. Al desactivarlo se restaura el saldo anterior a la prueba. Recarga el juego después de cambiar este modo.</p>
+        <p>Cash de prueba: <strong>{{ 'Activado' if account.test_cash else 'Desactivado' }}</strong>.</p>
+        <p>El saldo de 1.000.000 se repone durante las compras y al guardar. Sincroniza el juego para actualizar el saldo visible. Al desactivar el modo se recupera el saldo anterior a la prueba.</p>
         <form method="post">
             <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-            <input type="hidden" name="action" value="test-cash">
-            <button type="submit">{{ 'Desactivar cash de prueba' if account.test_cash else 'Activar cash de prueba' }}</button>
+            <input type="hidden" name="action" value="{{ 'test-disable' if account.test_cash else 'test-enable' }}">
+            {% if not account.test_cash %}<label><input type="checkbox" name="skip_tutorial" value="1"> Omitir tutorial en esta cuenta</label>{% endif %}
+            <button type="submit">{{ 'Desactivar pruebas' if account.test_cash else 'Activar pruebas' }}</button>
         </form>
+        {% if account.test_cash %}<form method="post" action="/test-cash/refill">
+            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+            <button type="submit">Sincronizar cash y abrir juego</button>
+        </form>{% endif %}
     </section>
     <section class="admin-card">
-        <h2>Usuarios</h2>
+        <h2>Usuarios y permisos</h2>
         <form method="get" class="admin-search">
-            <label for="q">Buscar por nombre</label>
-            <input id="q" name="q" maxlength="32" value="{{ query }}">
+            <label for="q">Buscar usuario o correo</label><input id="q" name="q" maxlength="254" value="{{ query }}">
             <button type="submit">Buscar</button>
         </form>
-        <div class="table-scroll">
-        <table>
-            <thead><tr><th>Usuario</th><th>Rol</th><th>Estado</th><th>Acción</th></tr></thead>
+        <div class="table-scroll"><table>
+            <thead><tr><th>Usuario / correo</th><th>Estado</th><th>Compras de prueba</th><th>Administración</th></tr></thead>
             <tbody>{% for user in users %}<tr>
-                <td>{{ user[1] }}</td><td>{{ 'Administrador' if user[2] else 'Jugador' }}</td>
-                <td>{{ 'Bloqueado' if user[3] else 'Activo' }}</td>
-                <td>{% if not user[2] %}<form method="post">
-                    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-                    <input type="hidden" name="user_id" value="{{ user[0] }}">
-                    <input type="hidden" name="action" value="{{ 'enable' if user[3] else 'disable' }}">
-                    <button type="submit">{{ 'Desbloquear' if user[3] else 'Bloquear' }}</button>
-                </form>{% else %}—{% endif %}</td>
+                <td>{{ user[1] }}<br><small>{{ user[5] or 'Sin correo asociado' }}</small></td>
+                <td>{{ 'Bloqueado' if user[3] else 'Activo' }}{% if not user[2] %}
+                    <form method="post">
+                        <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="user_id" value="{{ user[0] }}">
+                        <input type="hidden" name="action" value="{{ 'enable' if user[3] else 'disable' }}">
+                        <button type="submit">{{ 'Desbloquear' if user[3] else 'Bloquear' }}</button>
+                    </form>{% endif %}
+                </td>
+                <td><strong>{{ 'Habilitadas' if user[6] else 'Deshabilitadas' }}</strong>
+                    <form method="post">
+                        <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="user_id" value="{{ user[0] }}">
+                        <input type="hidden" name="action" value="{{ 'test-disable' if user[6] else 'test-enable' }}">
+                        {% if not user[6] %}<label><input type="checkbox" name="skip_tutorial" value="1"> Omitir tutorial</label>{% endif %}
+                        <button type="submit">{{ 'Quitar pruebas' if user[6] else 'Habilitar pruebas' }}</button>
+                    </form>
+                </td>
+                <td>{{ 'Administrador' if user[2] else 'Jugador' }}
+                    {% if is_owner and user[0] != account.user_id %}<form method="post">
+                        <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="user_id" value="{{ user[0] }}">
+                        <input type="hidden" name="action" value="{{ 'revoke-admin' if user[2] else 'grant-admin' }}">
+                        <button type="submit">{{ 'Quitar administración' if user[2] else 'Dar administración' }}</button>
+                    </form>{% endif %}
+                </td>
             </tr>{% else %}<tr><td colspan="4">No se encontraron usuarios.</td></tr>{% endfor %}</tbody>
-        </table>
-        </div>
+        </table></div>
         {% if next_url %}<p><a href="{{ next_url }}">Siguientes 50 usuarios →</a></p>{% endif %}
+        <p>Después de habilitar o quitar pruebas, el jugador debe recargar su página para actualizar el cliente. Habilitar compras de prueba no otorga acceso a este panel. Solo el administrador principal puede asignar o quitar administradores.</p>
     </section>
-</main>
-</body>
-</html>
+</main></body></html>

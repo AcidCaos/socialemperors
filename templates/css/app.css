@@ -38,3 +38,8 @@ h1 { font-size: clamp(1.5rem, 5vw, 2rem); line-height: 1.2; }
 .table-scroll { overflow-x: auto; margin-top: 1rem; }
 table { border-collapse: collapse; width: 100%; text-align: left; }
 th, td { padding: .65rem; border-bottom: 1px solid #496044; }
+.test-mode-banner { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; padding: 1rem; margin-bottom: 1rem; border: 1px solid #d2ad57; border-radius: .6rem; background: #3b381d; }
+.test-mode-banner span { flex: 1 1 300px; }
+.test-mode-banner form { margin: 0; }
+.admin-card td form { display: grid; gap: .4rem; margin-top: .5rem; }
+.admin-card td small { overflow-wrap: anywhere; }

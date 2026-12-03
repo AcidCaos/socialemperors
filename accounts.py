@@ -10,6 +10,7 @@ from datetime import timedelta
 from urllib.parse import urlsplit
 
 from flask import abort, current_app, g, redirect, render_template, request, session
+from email_validator import validate_email, EmailNotValidError
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import database
@@ -60,7 +61,7 @@ def setup(app):
     def protect_game():
         game_api = request.path.startswith(GAME_PREFIX)
         protected = game_api or request.path.startswith('/admin') or request.endpoint in (
-            'play', 'ruffle', 'login', 'register', 'logout', 'new')
+            'play', 'ruffle', 'login', 'register', 'logout', 'new', 'account_settings', 'refill_test_cash')
         if not protected:
             return
         if not database.configured():
@@ -101,7 +102,7 @@ def setup(app):
         response.headers['X-Content-Type-Options'] = 'nosniff'
         response.headers['Referrer-Policy'] = 'same-origin'
         response.headers['X-Frame-Options'] = 'SAMEORIGIN'
-        if request.endpoint in ('login', 'register', 'play', 'ruffle', 'logout') or request.path.startswith((GAME_PREFIX, '/admin')):
+        if request.endpoint in ('login', 'register', 'play', 'ruffle', 'logout', 'account_settings', 'refill_test_cash') or request.path.startswith((GAME_PREFIX, '/admin')):
             response.headers['Cache-Control'] = 'no-store'
         return response
 
@@ -115,6 +116,30 @@ def setup(app):
             abort(400)
         session.clear()
         return redirect('/')
+
+    @app.route('/account', methods=['GET', 'POST'])
+    def account_settings():
+        account = g.get('current_account')
+        if not account:
+            return redirect('/')
+        error, success, status = None, None, 200
+        if request.method == 'POST':
+            if not valid_csrf():
+                abort(400)
+            if not rate_allowed('change-email', account['user_id'], 10):
+                abort(429)
+            email = normalize_email(request.form.get('email', '').strip())
+            password = request.form.get('password', '')
+            credentials = database.account_by_username(account['username'])
+            if not email or not 10 <= len(password) <= 128 or not check_password_hash(credentials[1], password):
+                error, status = 'Revisa el correo y tu contraseña actual.', 400
+            elif not database.update_email(account['user_id'], email):
+                error, status = 'Ese correo ya está registrado.', 409
+            else:
+                account['email'] = email
+                success = 'Correo guardado. Ya puedes usarlo para iniciar sesión.'
+        return render_template('account_settings.html', account=account,
+                               error=error, success=success), status
 
 
 def account_form(registering=False):
@@ -130,6 +155,7 @@ def account_form(registering=False):
             abort(400, description='El formulario expiró. Recarga la página.')
         username = request.form.get('username', '').strip().lower()
         password = request.form.get('password', '')
+        email = request.form.get('email', '').strip()
         # Consume the IP budget even for malformed credentials.
         ip_limit = 20 if registering else 60
         allowed = rate_allowed('register-ip' if registering else 'login-ip', request.remote_addr or '', ip_limit)
@@ -138,20 +164,23 @@ def account_form(registering=False):
         if not allowed:
             return render_template('account.html', registering=registering,
                                    error='Demasiados intentos. Inténtalo de nuevo en 15 minutos.'), 429
-        if not re.fullmatch(r'[a-z0-9_]{3,32}', username) or not 10 <= len(password) <= 128:
+        if registering and normalize_email(email) is None:
+            error, status = 'Introduce un correo electrónico válido.', 400
+        elif (registering and not re.fullmatch(r'[a-z0-9_]{3,32}', username)) or not 10 <= len(password) <= 128 or len(username) > 254:
             error = 'Usa un usuario de 3 a 32 letras, números o guiones bajos y una contraseña de 10 a 128 caracteres.'
             status = 400
-        elif registering and username == os.environ.get('ADMIN_USERNAME', 'pedronarvaez').lower():
+        elif registering and username == os.environ.get('ADMIN_USERNAME', 'pedronarvaez').strip().lower():
             error, status = 'Este nombre está reservado para la cuenta administradora.', 409
         elif registering:
             user_id = str(uuid.uuid4())
             encoded = generate_password_hash(password, method=PASSWORD_METHOD)
-            if not database.create_account(user_id, username, encoded):
-                error, status = 'Ese nombre de usuario ya está registrado.', 409
+            if not database.create_account(user_id, username, encoded, normalize_email(email)):
+                error, status = 'El usuario o el correo ya están registrados.', 409
             else:
                 new_village(user_id=user_id, name=username)
         else:
-            account = database.account_by_username(username)
+            identifier = normalize_email(username) if '@' in username else username
+            account = database.account_by_login(identifier or '')
             valid = check_password_hash(account[1] if account else DUMMY_HASH, password)
             flags = database.account_by_id(account[0]) if account else None
             if not account or not valid or flags['disabled']:
@@ -166,3 +195,10 @@ def account_form(registering=False):
             csrf_token()
             return redirect('/play.html')
     return render_template('account.html', registering=registering, error=error), status
+
+
+def normalize_email(value):
+    try:
+        return validate_email(value, check_deliverability=False, allow_smtputf8=False).normalized.lower()
+    except EmailNotValidError:
+        return None
