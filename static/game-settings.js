@@ -51,6 +51,13 @@ class GameSettingsController {
         document.getElementById('disable-visuals').addEventListener('click', () => {
             this.saveQueue = this.saveQueue.then(() => this.save({weather: false, dayNight: false, snow: false}));
         });
+        document.getElementById('save-settings').addEventListener('click', () => {
+            const values = {};
+            for (const input of this.dialog.querySelectorAll('[data-preference]')) {
+                values[input.dataset.preference] = input.type === 'checkbox' ? input.checked : input.type === 'range' ? Number(input.value) : input.value;
+            }
+            this.saveQueue = this.saveQueue.then(() => this.save(values));
+        });
         document.getElementById('tutorial-villager-help').addEventListener('click', () => this.helpVillager());
         document.getElementById('apply-language').addEventListener('click', async () => {
             this.dialog.close();

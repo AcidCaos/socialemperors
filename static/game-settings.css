@@ -22,6 +22,7 @@
 .settings-note { font-size: 10px; line-height: 1.5; color: #947744; padding: 6px 4px; margin: 5px 0; }
 #settings-status { min-height: 16px; font-size: 11px; color: #76522b; line-height: 1.5; }
 #apply-language { width: 100%; background: #7b9e3e; color: #fff; border: 1px solid #71802c; }
+.settings-save { width: 100%; margin-top: 6px; padding: 8px 10px; border: 1px solid #71802c; border-radius: 7px; background: #5f8f35; color: #fff; font-weight: 700; cursor: pointer; }
 #game-frame { position: relative; }
 .environment-layer { pointer-events: none; position: absolute; inset: 0; overflow: hidden; border-radius: inherit; z-index: 2; display: none; }
 #weather-layer { background-image: repeating-linear-gradient(108deg, transparent 0 24px, #d4edff70 25px, transparent 27px 55px); background-size: 80px 120px; opacity: .06; }
