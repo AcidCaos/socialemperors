@@ -716,6 +716,29 @@ def test_cash_units_and_many_towers_survive_reload_and_packet_retry():
     assert response.status_code==200 and response.json['map']['items']==after['maps'][0]['items']
 
 
+def test_super_offer_pack_inventory_survives_reload():
+    c=app.test_client(); register(c); uid=user_id(c)
+    from constants import Constant
+    form=command_form(uid); payload=json.loads(form['data'][65:])
+    payload['commands']=[{'cmd':Constant.CMD_BUY_SUPER_OFFER_PACK,
+                          'args':[0, 42, '27,28,29,30', 45]}]
+    form['data']='0'*64+';'+json.dumps(payload)
+    assert c.post(GAME_PREFIX+'command.php',data=form,headers={'Origin':'http://localhost'}).status_code==200
+    saved=read_save(uid)
+    assert saved['playerInfo']['cash']==0
+    for item_id in (27,28,29,30):
+        assert saved['privateState']['gifts'][item_id] == 1
+    # A fresh request reloads the database-backed save.
+    c2=app.test_client()
+    with app.app_context():
+        version = database.account_by_id(uid)['session_version']
+    with c2.session_transaction() as state:
+        state.update({'USERID':uid, 'session_version': version, 'GAMEVERSION':'SocialEmpires0926bsec.swf'})
+    response=c2.post(GAME_PREFIX+'get_player_info.php',data=command_form(uid),headers={'Origin':'http://localhost'})
+    assert response.status_code==200
+    assert all(response.json['privateState']['gifts'][item_id] == 1 for item_id in (27,28,29,30))
+
+
 def test_old_visual_preferences_retired_and_can_be_enabled_again():
     c=app.test_client();register(c);uid=user_id(c)
     with database.connection() as conn:
