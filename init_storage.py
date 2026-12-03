@@ -1,13 +1,7 @@
-"""Initialize JSON save storage without overwriting existing games."""
-import os
-from pathlib import Path
+"""Create account/save tables without changing existing accounts or games."""
+from database import initialize
 
-
-def main():
-    saves = Path(os.environ.get("SAVES_DIR", "saves"))
-    saves.mkdir(parents=True, exist_ok=True)
-    print(f"JSON save storage ready: {saves.resolve()}")
-
-
-if __name__ == "__main__":
-    main()
+if __name__ == '__main__':
+    initialize()
+    from administration import bootstrap_admin
+    bootstrap_admin()

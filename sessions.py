@@ -1,248 +1,130 @@
+"""Request-local player state backed by transactional database saves."""
+import copy
 import json
 import os
-import copy
-import uuid
 import random
-from flask import session
-# from flask_session import SqlAlchemySessionInterface, current_app
+import uuid
 
-from version import version_code
-from engine import timestamp_now
-from version import migrate_loaded_save
+from flask import g, session as browser_session
+
+import database
+from bundle import VILLAGES_DIR
 from constants import Constant
+from engine import timestamp_now
+from version import version_code, migrate_loaded_save
 
-from bundle import VILLAGES_DIR, SAVES_DIR
+__villages = {}
+with open(os.path.join(VILLAGES_DIR, 'initial.json')) as source:
+    __initial_village = json.load(source)
 
-__villages = {}  # ALL static neighbors
-'''__villages = {
-    "USERID_1": {
-        "playerInfo": {...},
-        "maps": [{...},{...}]
-        "privateState": {...}
-    },
-    "USERID_2": {...}
-}'''
-
-__saves = {}  # ALL saved villages
-'''__saves = {
-    "USERID_1": {
-        "playerInfo": {...},
-        "maps": [{...},{...}]
-        "privateState": {...}
-    },
-    "USERID_2": {...}
-}'''
-
-__initial_village = json.load(open(os.path.join(VILLAGES_DIR, "initial.json")))
-
-# Load saved villages
 
 def load_saved_villages():
-    global __villages
-    global __saves
-    # Empty in memory
-    __villages = {}
-    __saves = {}
-    # Saves dir check
-    if not os.path.exists(SAVES_DIR):
-        try:
-            print(f"Creating '{SAVES_DIR}' folder...")
-            os.makedirs(SAVES_DIR, exist_ok=True)
-        except:
-            print(f"Could not create '{SAVES_DIR}' folder.")
-            exit(1)
-    if not os.path.isdir(SAVES_DIR):
-        print(f"'{SAVES_DIR}' is not a folder... Move the file somewhere else.")
-        exit(1)
-    # Static neighbors in /villages
-    for file in os.listdir(VILLAGES_DIR):
-        if file == "initial.json" or not file.endswith(".json"):
+    # Only bundled NPCs are shared in memory. Player saves are fetched on demand.
+    for filename in os.listdir(VILLAGES_DIR):
+        if filename == 'initial.json' or not filename.endswith('.json'):
             continue
-        print(f" * Loading static neighbour {file}... ", end='')
-        village = json.load(open(os.path.join(VILLAGES_DIR, file)))
-        if not is_valid_village(village):
-            print("Invalid neighbour")
-            continue
-        USERID = village["playerInfo"]["pid"]
-        if str(USERID) in __villages:
-            print(f"Ignored: duplicated PID '{USERID}'.")
-        else:
-            __villages[str(USERID)] = village
-            print("Ok.")
-    # Saves in /saves
-    for file in os.listdir(SAVES_DIR):
-        if not file.endswith(".save.json"):
-            continue
-        print(f" * Loading save at {file}... ", end='')
-        try:
-            save = json.load(open(os.path.join(SAVES_DIR, file)))
-        except json.decoder.JSONDecodeError as e:
-            print("Corrupted JSON.")
-            continue
-        if not is_valid_village(save):
-            print("Invalid Save.")
-            continue
-        USERID = save["playerInfo"]["pid"]
-        try:
-            map_name = save["playerInfo"]["map_names"][ save["playerInfo"]["default_map"] ]
-        except:
-            map_name = '?'
-        print(f"({map_name}) Ok.")
-        __saves[str(USERID)] = save
-        modified = migrate_loaded_save(save) # check save version for migration
-        if modified:
-            save_session(USERID)
-    
+        with open(os.path.join(VILLAGES_DIR, filename)) as source:
+            village = json.load(source)
+        __villages[str(village['playerInfo']['pid'])] = village
 
-# New village
 
-def new_village() -> str:
-    # Generate USERID
-    USERID: str = str(uuid.uuid4())
-    assert USERID not in all_userid()
-    # Copy init
+def new_village(user_id=None, name='My Empire'):
+    user_id = user_id or str(uuid.uuid4())
     village = copy.deepcopy(__initial_village)
-    # Custom values
-    village["version"] = version_code
-    village["playerInfo"]["pid"] = USERID
-    village["maps"][0]["timestamp"] = timestamp_now()
-    village["privateState"]["dartsRandomSeed"] = abs(int((2**16 - 1) * random.random()))
-    # Memory saves
-    __saves[USERID] = village
-    # Generate save file
-    save_session(USERID)
-    print("Done.")
-    return USERID
+    village['version'] = version_code
+    village['playerInfo']['pid'] = user_id
+    village['playerInfo']['map_names'][0] = name
+    village['maps'][0]['timestamp'] = timestamp_now()
+    village['privateState']['dartsRandomSeed'] = random.randrange(2**16)
+    g.setdefault('game_saves', {})[user_id] = village
+    database.write_save(user_id, village)
+    return user_id
 
-# Access functions
 
-def all_saves_userid() -> list:
-    "Returns a list of the USERID of every saved village."
-    return list(__saves.keys())
+def session(USERID):
+    # This guard applies even if a caller forgets the route-level ownership check.
+    if USERID != browser_session.get('USERID'):
+        return None
+    cache = g.setdefault('game_saves', {})
+    if USERID not in cache:
+        save = database.load_save(USERID)
+        if save is not None:
+            migrate_loaded_save(save)
+        cache[USERID] = save
+    enforce_test_cash(cache[USERID])
+    return cache[USERID]
 
-def all_userid() -> list:
-    "Returns a list of the USERID of every village."
-    return list(__villages.keys()) + list(__saves.keys())
 
-def save_info(USERID: str) -> dict:
-    save = __saves[USERID]
-    default_map = save["playerInfo"]["default_map"]
-    empire_name = str(save["playerInfo"]["map_names"][default_map])
-    xp = save["maps"][default_map]["xp"]
-    level = save["maps"][default_map]["level"]
-    return{"userid": USERID, "name": empire_name, "xp": xp, "level": level}
+def lock_session(USERID):
+    save = database.load_save(USERID, lock=True)
+    if save is not None:
+        migrate_loaded_save(save)
+    g.setdefault('game_saves', {})[USERID] = save
+    if g.get('current_account') is not None:
+        g.current_account = database.account_by_id(USERID)
+    enforce_test_cash(save)
+    return save
 
-def all_saves_info() -> list:
-    saves_info = []
-    for userid in __saves:
-        saves_info.append(save_info(userid))
-    return list(saves_info)
 
-def session(USERID: str) -> dict:
-    assert(isinstance(USERID, str))
-    return __saves[USERID] if USERID in __saves else None
+def all_saves_userid():
+    user_id = browser_session.get('USERID')
+    return [user_id] if user_id and session(user_id) is not None else []
 
-def neighbor_session(USERID: str) -> dict:
-    assert(isinstance(USERID, str))
-    if USERID in __saves:
-        return __saves[USERID]
-    if USERID in __villages:
-        return __villages[USERID]
 
-def fb_friends_str(USERID: str) -> list:
-    DELETE_ME = [{"uid": "1111", "pic_square":"http://127.0.0.1:5050/img/profile/Paladin_Justiciero.jpg"},
-        {"uid": "aa_002", "pic_square":"/1025.png"}]
-    friends = []
-    # static villages
-    for key in __villages:
-        vill = __villages[key]
-        # Avoid Arthur being loaded as friend.
-        if vill["playerInfo"]["pid"] == Constant.NEIGHBOUR_ARTHUR_GUINEVERE_1 \
-        or vill["playerInfo"]["pid"] == Constant.NEIGHBOUR_ARTHUR_GUINEVERE_2 \
-        or vill["playerInfo"]["pid"] == Constant.NEIGHBOUR_ARTHUR_GUINEVERE_3:
-            continue
-        frie = {}
-        frie["uid"] = vill["playerInfo"]["pid"]
-        frie["pic_square"] = vill["playerInfo"]["pic"]
-        if not frie["pic_square"]: frie["pic_square"] = "/img/profile/1025.png"
-        friends += [frie]
-    # other players
-    for key in __saves:
-        vill = __saves[key]
-        if vill["playerInfo"]["pid"] == USERID:
-            continue
-        frie = {}
-        frie["uid"] = vill["playerInfo"]["pid"]
-        frie["pic_square"] = vill["playerInfo"]["pic"]
-        if not frie["pic_square"]: frie["pic_square"] = "/img/profile/1025.png"
-        friends += [frie]
-    return friends
+def all_userid():
+    return list(__villages) + all_saves_userid()
 
-def neighbors(USERID: str) -> list:
-    neighbors = []
-    # static villages
-    for key in __villages:
-        vill = __villages[key]
-        # Avoid Arthur being loaded as multiple neigtbors.
-        if vill["playerInfo"]["pid"] == Constant.NEIGHBOUR_ARTHUR_GUINEVERE_1 \
-        or vill["playerInfo"]["pid"] == Constant.NEIGHBOUR_ARTHUR_GUINEVERE_2 \
-        or vill["playerInfo"]["pid"] == Constant.NEIGHBOUR_ARTHUR_GUINEVERE_3:
-            continue
-        neigh = vill["playerInfo"]
-        neigh["coins"] = vill["maps"][0]["coins"]
-        neigh["xp"] = vill["maps"][0]["xp"]
-        neigh["level"] = vill["maps"][0]["level"]
-        neigh["stone"] = vill["maps"][0]["stone"]
-        neigh["wood"] = vill["maps"][0]["wood"]
-        neigh["food"] = vill["maps"][0]["food"]
-        neigh["stone"] = vill["maps"][0]["stone"]
-        neighbors += [neigh]
-    # other players
-    for key in __saves:
-        vill = __saves[key]
-        if vill["playerInfo"]["pid"] == USERID:
-            continue
-        neigh = vill["playerInfo"]
-        neigh["coins"] = vill["maps"][0]["coins"]
-        neigh["xp"] = vill["maps"][0]["xp"]
-        neigh["level"] = vill["maps"][0]["level"]
-        neigh["stone"] = vill["maps"][0]["stone"]
-        neigh["wood"] = vill["maps"][0]["wood"]
-        neigh["food"] = vill["maps"][0]["food"]
-        neigh["stone"] = vill["maps"][0]["stone"]
-        neighbors += [neigh]
-    return neighbors
 
-# Check for valid village
-# The reason why this was implemented is to warn the user if a save game from Social Wars was used by accident
+def save_info(USERID):
+    save = session(USERID)
+    index = save['playerInfo']['default_map']
+    return {'userid': USERID, 'name': save['playerInfo']['map_names'][index],
+            'xp': save['maps'][index]['xp'], 'level': save['maps'][index]['level']}
 
-def is_valid_village(save: dict):
-    if "playerInfo" not in save or "maps" not in save or "privateState" not in save:
-        # These are obvious
-        return False
-    for map in save["maps"]:
-        if "oil" in map or "steel" in map:
-            return False
-        if "stone" not in map or "food" not in map:
-            return False
-        if "items" not in map:
-            return False
-        if type(map["items"]) != list:
-            return False
 
-    return True
+def all_saves_info():
+    return [save_info(user_id) for user_id in all_saves_userid()]
 
-# Persistency
 
-def backup_session(USERID: str):
-    # TODO 
-    return
+def neighbor_session(USERID):
+    # Registered players' private state is never exposed through neighbor APIs.
+    return copy.deepcopy(__villages.get(USERID))
 
-def save_session(USERID: str):
-    # TODO 
-    file = f"{USERID}.save.json"
-    print(f" * Saving village at {file}... ", end='')
+
+def public_neighbors():
+    arthurs = {Constant.NEIGHBOUR_ARTHUR_GUINEVERE_1,
+               Constant.NEIGHBOUR_ARTHUR_GUINEVERE_2,
+               Constant.NEIGHBOUR_ARTHUR_GUINEVERE_3}
+    return [v for key, v in __villages.items() if key not in arthurs]
+
+
+def fb_friends_str(USERID):
+    return [{'uid': v['playerInfo']['pid'],
+             'pic_square': v['playerInfo'].get('pic') or '/img/profile/1025.png'}
+            for v in public_neighbors()]
+
+
+def neighbors(USERID):
+    result = []
+    for village in public_neighbors():
+        neighbor = copy.deepcopy(village['playerInfo'])
+        for key in ('coins', 'xp', 'level', 'stone', 'wood', 'food'):
+            neighbor[key] = village['maps'][0][key]
+        result.append(neighbor)
+    return result
+
+
+def save_session(USERID):
     village = session(USERID)
-    with open(os.path.join(SAVES_DIR, file), 'w') as f:
-        json.dump(village, f, indent=4)
-    print("Done.")
+    if village is None:
+        raise ValueError('No authenticated save')
+    database.write_save(USERID, village)
+
+
+TEST_CASH = 2_000_000_000  # Below the original Flash client's signed 32-bit limit.
+
+
+def enforce_test_cash(save):
+    account = g.get('current_account')
+    if save is not None and account and account['is_admin'] and account['test_cash']:
+        save['playerInfo']['cash'] = TEST_CASH

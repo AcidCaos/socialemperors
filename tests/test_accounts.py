@@ -1,0 +1,312 @@
+"""Integration checks against SQLite or a disposable TEST_DATABASE_URL database."""
+import concurrent.futures
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import uuid
+from pathlib import Path
+
+import pytest
+
+os.environ.setdefault('SECRET_KEY', 'integration-tests-only')
+
+import database
+from accounts import GAME_PREFIX
+from server import app
+
+
+@pytest.fixture(autouse=True)
+def isolated_database(tmp_path, monkeypatch):
+    test_url = os.environ.get('TEST_DATABASE_URL')
+    if test_url:
+        monkeypatch.setenv('DATABASE_URL', test_url)
+    else:
+        monkeypatch.delenv('DATABASE_URL', raising=False)
+        monkeypatch.setenv('LOCAL_DATABASE_PATH', str(tmp_path / 'accounts.sqlite3'))
+    monkeypatch.delenv('RENDER', raising=False)
+    monkeypatch.delenv('RENDER_EXTERNAL_URL', raising=False)
+    app.config.update(TESTING=True, SESSION_COOKIE_SECURE=False)
+    database.initialize()
+    with database.connection() as conn:
+        for table in ('game_saves', 'accounts', 'auth_attempts'):
+            conn.execute('DELETE FROM ' + table)
+    yield
+
+
+def csrf(client, path='/'):
+    html = client.get(path).get_data(as_text=True)
+    return re.search(r'name="csrf" value="([^"]+)"', html).group(1)
+
+
+def register(client, username='pedro', password='strong-pass-123'):
+    return client.post('/register', data={
+        'csrf': csrf(client, '/register'), 'username': username, 'password': password})
+
+
+def user_id(client):
+    with client.session_transaction() as sess:
+        return sess['USERID']
+
+
+def logout(client):
+    with client.session_transaction() as sess:
+        token = sess['csrf']
+    return client.post('/logout', data={'csrf': token})
+
+
+def read_save(uid):
+    with database.connection() as conn:
+        row = database.execute(conn, 'SELECT payload FROM game_saves WHERE user_id=%s', (uid,)).fetchone()
+    return json.loads(row[0])
+
+
+def command_form(uid):
+    payload = dict(ts=0, first_number=0, accessToken='local', tries=0, publishActions=[], commands=[])
+    return dict(USERID=uid, user_key='local', language='en', client_id='test', data='0'*64+';'+json.dumps(payload))
+
+
+def test_registration_login_logout_and_duplicate():
+    first, second = app.test_client(), app.test_client()
+    assert register(first).status_code == 302
+    uid = user_id(first)
+    assert read_save(uid)['playerInfo']['map_names'][0] == 'pedro'
+    with database.connection() as conn:
+        encoded = conn.execute('SELECT password_hash FROM accounts').fetchone()[0]
+    assert encoded.startswith('pbkdf2:') and 'strong-pass-123' not in encoded
+    assert register(second, 'PEDRO').status_code == 409
+    assert first.get('/play.html').status_code == 200
+    assert logout(first).status_code == 302
+    assert first.get('/play.html').status_code == 302
+    assert first.post('/', data={'csrf': csrf(first), 'username': 'pedro', 'password': 'wrong-pass-123'}).status_code == 401
+    assert first.post('/', data={'csrf': csrf(first), 'username': 'pedro', 'password': 'strong-pass-123'}).status_code == 302
+    assert user_id(first) == uid
+    # Reconstruct the app state in a fresh interpreter, reading the same database.
+    code = "import database; from werkzeug.security import check_password_hash; " \
+           "\nwith database.connection() as c:\n r=c.execute('SELECT password_hash FROM accounts').fetchone(); assert check_password_hash(r[0], 'strong-pass-123')"
+    subprocess.run([sys.executable, '-c', code], check=True)
+
+
+def test_ownership_csrf_and_cross_origin():
+    a, b, anonymous = app.test_client(), app.test_client(), app.test_client()
+    assert a.post('/register', data={'username': 'pedro', 'password': 'strong-pass-123'}).status_code == 400
+    register(a, 'player_a')
+    register(b, 'player_b')
+    aid, bid = user_id(a), user_id(b)
+    endpoint = GAME_PREFIX + 'command.php'
+    assert anonymous.post(endpoint, data=command_form(aid)).status_code == 401
+    assert a.post(endpoint, data=command_form(bid), headers={'Origin': 'http://localhost'}).status_code == 403
+    assert a.post(endpoint, data=command_form(aid), headers={'Origin': 'https://evil.example'}).status_code == 403
+    assert a.post(endpoint, data=command_form(aid)).status_code == 403
+    assert a.post(endpoint, data=command_form(aid), headers={'Origin': 'http://localhost'}).status_code == 200
+    data = dict(USERID=aid, user_key='x', language='en', client_id='x', user=bid)
+    assert a.post(GAME_PREFIX+'get_player_info.php', data=data, headers={'Origin': 'http://localhost'}).status_code == 404
+    with app.test_request_context('/'):
+        from flask import session
+        from sessions import session as game_session
+        session['USERID'] = aid
+        assert game_session(bid) is None
+    assert a.post('/logout').status_code == 400
+    assert a.get('/new.html').status_code == 302
+    assert user_id(a) == aid
+
+
+def test_failed_command_rolls_back(monkeypatch):
+    c = app.test_client()
+    register(c)
+    uid = user_id(c)
+    before = read_save(uid)
+    def broken_command(user, payload):
+        from sessions import session, save_session
+        session(user)['maps'][0]['coins'] += 123
+        save_session(user)
+        from flask import abort
+        abort(400)
+    monkeypatch.setattr('server.command', broken_command)
+    r = c.post(GAME_PREFIX+'command.php', data=command_form(uid), headers={'Origin': 'http://localhost'})
+    assert r.status_code == 400
+    assert read_save(uid) == before
+
+
+def test_rate_limit_shared_between_clients():
+    a, b = app.test_client(), app.test_client()
+    register(a)
+    logout(a)
+    for index in range(11):
+        c = a if index % 2 else b
+        r = c.post('/', data={'csrf': csrf(c), 'username': 'pedro', 'password': 'bad-password'})
+    assert r.status_code == 429
+
+
+def test_response_is_private_responsive_and_valid_js():
+    c = app.test_client()
+    register(c)
+    for route in ['/play.html', '/ruffle.html']:
+        response = c.get(route)
+        html = response.get_data(as_text=True)
+        assert response.headers['Cache-Control'] == 'no-store'
+        assert 'width=device-width' in html
+        assert 'requestFullscreen' in html
+        assert 'application/x-shockwave-flash' not in html
+        for script in re.findall(r'<script>(.*?)</script>', html, re.S):
+            subprocess.run(['node', '--check'], input=script, text=True, check=True)
+    css = c.get('/css/app.css').get_data(as_text=True)
+    assert 'aspect-ratio: 760 / 600' in css
+    assert 'width: 100%' in css
+
+
+def test_thousands_of_accounts_do_not_load_all_saves():
+    c = app.test_client()
+    register(c)
+    uid = user_id(c)
+    payload = read_save(uid)
+    with database.connection() as conn:
+        for i in range(2000):
+            key = str(uuid.uuid4())
+            database.execute(conn, 'INSERT INTO accounts (user_id, username, password_hash) VALUES (%s,%s,%s)',
+                             (key, 'seed_'+str(i), 'test-only-no-login'))
+            database.execute(conn, 'INSERT INTO game_saves (user_id, payload) VALUES (%s,%s)',
+                             (key, json.dumps(payload)))
+    assert c.get('/play.html').status_code == 200
+    with app.test_request_context('/'):
+        from flask import session, g
+        from sessions import all_saves_userid, fb_friends_str
+        session['USERID'] = uid
+        assert all_saves_userid() == [uid]
+        assert len(g.game_saves) == 1
+        assert len(fb_friends_str(uid)) < 10
+
+
+def test_concurrent_commands_keep_both_updates(monkeypatch):
+    c = app.test_client()
+    register(c)
+    uid = user_id(c)
+    cookie = c.get_cookie('session').value
+    before = read_save(uid)['maps'][0]['coins']
+    def increment(user, payload):
+        from sessions import session, save_session
+        save = session(user)
+        coins = save['maps'][0]['coins']
+        time.sleep(.05)
+        save['maps'][0]['coins'] = coins + 1
+        save_session(user)
+    monkeypatch.setattr('server.command', increment)
+    def run(_):
+        client = app.test_client()
+        client.set_cookie('session', cookie)
+        return client.post(GAME_PREFIX+'command.php', data=command_form(uid), headers={'Origin': 'http://localhost'}).status_code
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
+        assert list(executor.map(run, range(8))) == [200]*8
+    assert read_save(uid)['maps'][0]['coins'] == before + 8
+
+
+def test_asset_and_quest_paths_cannot_escape_directories(monkeypatch):
+    def forbidden_download(*args, **kwargs):
+        raise AssertionError('Unsafe path reached remote fetch')
+    monkeypatch.setattr('urllib.request.urlopen', forbidden_download)
+    c = app.test_client()
+    prefix = '/default01.static.socialpointgames.com/static/socialempires/'
+    assert c.get(prefix + '../../server.py').status_code == 404
+    assert c.get(prefix + 'flash/SELoader.swf').status_code == 200
+    register(c)
+    data = dict(USERID=user_id(c), user_key='x', language='en', client_id='x', user='100000/../../initial')
+    assert c.post(GAME_PREFIX+'get_player_info.php', data=data,
+                  headers={'Origin':'http://localhost'}).status_code == 404
+
+
+def test_missing_database_in_render_is_explicit(monkeypatch):
+    monkeypatch.setenv('RENDER', 'true')
+    monkeypatch.delenv('DATABASE_URL', raising=False)
+    c = app.test_client()
+    r = c.get('/register')
+    assert r.status_code == 503
+    assert b'DATABASE_URL' in r.data
+
+
+def provision_admin(monkeypatch):
+    from administration import bootstrap_admin
+    monkeypatch.setenv('ADMIN_USERNAME', 'PedroNarvaez')
+    monkeypatch.setenv('ADMIN_PASSWORD', 'private-admin-password')
+    bootstrap_admin()
+    c = app.test_client()
+    assert c.post('/', data={'csrf':csrf(c), 'username':'PedroNarvaez',
+                             'password':'private-admin-password'}).status_code == 302
+    return c
+
+
+def admin_token(client):
+    html = client.get('/admin').get_data(as_text=True)
+    return re.search(r'name="csrf" value="([^"]+)"', html).group(1)
+
+
+def test_admin_bootstrap_and_public_escalation_is_blocked(monkeypatch):
+    c = app.test_client()
+    assert register(c, 'PedroNarvaez').status_code == 409
+    admin = provision_admin(monkeypatch)
+    uid = user_id(admin)
+    assert read_save(uid)['playerInfo']['cash'] == 2_000_000_000
+    r = admin.get('/admin')
+    assert r.status_code == 200 and r.headers['Cache-Control'] == 'no-store'
+    regular = app.test_client()
+    token = csrf(regular, '/register')
+    assert regular.post('/register',data={'csrf':token, 'username':'normal_player',
+            'password':'strong-pass-123','is_admin':'1','test_cash':'1'}).status_code == 302
+    assert regular.get('/admin').status_code == 403
+    assert regular.post('/admin', data={'csrf':admin_token(admin), 'action':'test-cash'}).status_code == 403
+    assert admin.post('/admin', data={'action':'test-cash'}).status_code == 400
+    # Re-running startup preserves the existing admin and their save.
+    from administration import bootstrap_admin
+    bootstrap_admin()
+    assert user_id(admin) == uid
+    monkeypatch.setenv('ADMIN_PASSWORD', 'another-valid-password')
+    with pytest.raises(RuntimeError,match='must match'):
+        bootstrap_admin()
+
+
+def test_admin_cash_is_refilled_and_regular_cash_is_unchanged(monkeypatch):
+    admin = provision_admin(monkeypatch)
+    regular = app.test_client()
+    register(regular, 'regular_player')
+    admin_id, regular_id = user_id(admin), user_id(regular)
+    regular_cash = read_save(regular_id)['playerInfo']['cash']
+    def spend(user, payload):
+        from sessions import session, save_session
+        session(user)['playerInfo']['cash'] -= 1000
+        save_session(user)
+    monkeypatch.setattr('server.command', spend)
+    assert admin.post(GAME_PREFIX+'command.php', data=command_form(admin_id), headers={'Origin':'http://localhost'}).status_code == 200
+    assert read_save(admin_id)['playerInfo']['cash'] == 2_000_000_000
+    assert regular.post(GAME_PREFIX+'command.php', data=command_form(regular_id), headers={'Origin':'http://localhost'}).status_code == 200
+    assert read_save(regular_id)['playerInfo']['cash'] == regular_cash - 1000
+    token = admin_token(admin)
+    assert admin.post('/admin',data={'csrf':token,'action':'test-cash'}).status_code == 302
+    assert read_save(admin_id)['playerInfo']['cash'] == 0
+    assert admin.post('/admin',data={'csrf':token,'action':'test-cash'}).status_code == 302
+    assert read_save(admin_id)['playerInfo']['cash'] == 2_000_000_000
+
+
+def test_admin_can_block_and_unblock_accounts(monkeypatch):
+    admin = provision_admin(monkeypatch)
+    normal = app.test_client()
+    register(normal, 'blocked_player')
+    uid = user_id(normal)
+    token = admin_token(admin)
+    assert admin.post('/admin', data={'csrf':token,'action':'disable','user_id':uid}).status_code == 302
+    assert normal.get('/play.html').status_code == 302
+    r = normal.post('/',data={'csrf':csrf(normal),'username':'blocked_player','password':'strong-pass-123'})
+    assert r.status_code == 401
+    assert admin.post('/admin', data={'csrf':token,'action':'enable','user_id':uid}).status_code == 302
+    assert normal.post('/',data={'csrf':csrf(normal),'username':'blocked_player','password':'strong-pass-123'}).status_code == 302
+    assert admin.post('/admin', data={'csrf':token,'action':'disable','user_id':user_id(admin)}).status_code == 400
+
+
+def test_initial_game_batch_can_exceed_200_commands():
+    c = app.test_client()
+    register(c)
+    form = command_form(user_id(c))
+    payload=json.loads(form['data'][65:])
+    payload['commands']=[{'cmd':'game_status','args':['test']} for _ in range(300)]
+    form['data']='0'*64+';'+json.dumps(payload)
+    assert c.post(GAME_PREFIX+'command.php',data=form,headers={'Origin':'http://localhost'}).status_code == 200

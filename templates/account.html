@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ 'Crear cuenta' if registering else 'Iniciar sesión' }} · Social Empires</title>
+    <link rel="icon" href="/img/icon.gif">
+    <link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="account-page">
+<main class="account-card">
+    <a href="/" class="brand"><img src="/img/logo.png" alt="Social Empires"></a>
+    <h1>{{ 'Crea tu imperio' if registering else 'Vuelve a tu imperio' }}</h1>
+    <p class="muted">{{ 'Regístrate para guardar tu progreso y continuar desde otro navegador.' if registering else 'Inicia sesión con tu cuenta para continuar la partida.' }}</p>
+    {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+    <form method="post">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <label for="username">Nombre de usuario</label>
+        <input id="username" name="username" required minlength="3" maxlength="32"
+               pattern="[A-Za-z0-9_]{3,32}" autocomplete="username" autocapitalize="none"
+               spellcheck="false" value="{{ request.form.get('username', '')[:32] }}"
+               aria-describedby="username-help">
+        <small id="username-help">De 3 a 32 letras, números o guiones bajos.</small>
+        <label for="password">Contraseña</label>
+        <input id="password" name="password" type="password" required minlength="10" maxlength="128"
+               autocomplete="{{ 'new-password' if registering else 'current-password' }}"
+               aria-describedby="password-help">
+        <small id="password-help">De 10 a 128 caracteres.</small>
+        <button class="primary" type="submit">{{ 'Crear cuenta y jugar' if registering else 'Entrar y jugar' }}</button>
+    </form>
+    <p>{% if registering %}¿Ya tienes cuenta? <a href="/">Inicia sesión</a>{% else %}¿Es tu primera visita? <a href="/register">Crea una cuenta</a>{% endif %}</p>
+</main>
+</body>
+</html>

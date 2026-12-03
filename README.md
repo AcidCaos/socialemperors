@@ -35,6 +35,10 @@ This project is dedicated to preserving this Flash game so that it's not lost to
 
 :information_source: To play on GNU/Linux check [this page](LINUX.md).
 
+## Render deployment and user accounts
+
+See [Render + Neon setup](RENDER.md) for persistent accounts, responsive Ruffle playback, and administrator setup.
+
 ## Tools
 
 :penguin: [Social Empires on GNU/Linux](LINUX.md)

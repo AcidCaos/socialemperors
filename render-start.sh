@@ -1,5 +1,5 @@
 #!/bin/sh
 set -eu
 python init_storage.py
-# The game keeps mutable state in memory: use one worker and one thread.
-exec gunicorn --bind "0.0.0.0:${PORT:-10000}" --workers 1 --threads 1 --timeout 120 server:app
+# Database row locks serialize commands for each player across workers.
+exec gunicorn --bind "0.0.0.0:${PORT:-10000}" --workers "${WEB_CONCURRENCY:-1}" --threads "${GUNICORN_THREADS:-4}" --timeout 120 server:app

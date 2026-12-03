@@ -1,94 +1,30 @@
-<!DOCTYPE html>
-<html lang="en">
-    <head>
-        <!-- Meta -->
-        <meta charset="utf-8"/>
-        <!-- Title and Icon -->
-        <title id="pageTitle">Social Empires</title>
-        <link rel="shortcut icon" href="img/icon.gif"/>
-        <link rel="icon" type="image/png" href="img/icon.gif"/>
-        <script src="https://unpkg.com/@ruffle-rs/ruffle/ruffle.js"></script>
-        <!--<script src="https://cdn.jsdelivr.net/npm/@ruffle-rs/ruffle/ruffle.js"></script>-->
-    </head>
-    <body style="font-family: 'lucida grande',tahoma,verdana,arial,sans-serif">
-    <center>
-        <!-- SESSION HEADER -->
-        <div id="header" style="width: 760px; margin-top: 50px;">
-            <div id="session" style="float: right;">
-                <p style="display:inline">Logged in as <b>{{save_info.name}}</b> lvl {{save_info.level}} (<a href="/">logout</a>)</p>
-            </div>
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Mi imperio · Social Empires</title>
+    <link rel="icon" href="/img/icon.gif">
+    <link rel="stylesheet" href="/css/app.css">
+    <script src="https://unpkg.com/@ruffle-rs/ruffle/ruffle.js"></script>
+</head>
+<body class="game-page">
+<main class="game-shell">
+    <header class="game-header">
+        <img src="/img/logo.png" alt="Social Empires">
+        <div class="game-controls">
+            <p><strong>{{ save_info.name }}</strong> · Nivel {{ save_info.level }}</p>
+            {% if current_account and current_account.is_admin %}<a class="button" href="/admin">Administración</a>{% endif %}
+            <button type="button" id="fullscreen">Pantalla completa</button>
+            <form method="post" action="/logout">
+                <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+                <button type="submit">Cerrar sesión</button>
+            </form>
         </div>
-        <br>
-        <!-- GAME BAR -->
-        <div id="gameBar" style="margin-top: 15px;">
-            <!-- GAME BAR TOP -->
-            <div id="gamebar_top" style="width: 760px; height: 90px;">
-                <div style="float: left; margin-left:155px; padding: 4px; font-size: 10pt">
-                    <!-- VERSION -->
-                    <br><br><br>
-                    <p style="display: inline">{{ version }}</p>
-                </div>
-            </div>
-            <!-- GAME BAR BUTTONS -->
-            <div id="gamebar_buttons" style="width: 760px;">
-                &nbsp;
-                <a class="gameBarButton" href="#"><div><img src="img/gift.png">Free Gifts</div></a>
-                <a class="gameBarButton gameBarButtonSelected" href="#"><div><img>Play</div></a>
-                <a class="gameBarButton" href="#"><div><img src="img/cash.png">Get Cash</div></a>
-                <a class="gameBarButton" href="https://discord.gg/zW5gSbQJBw" target="_blank"><div><img src="img/discord.png">Discord</div></a>
-                <a class="gameBarButton" href="https://github.com/AcidCaos/socialemperors#readme" target="_blank"><div><img src="img/github.png">GitHub</div></a>
-            </div>
-            <style>
-                #gameBar {
-                    text-align: left;
-                    width: 760px;
-                    margin-bottom: 0px;
-                    padding: 0px;
-                    background-color:rgb(137, 187, 15);
-                    background-image: url('img/Gamebar_byTrevo.png');
-                    background-repeat: no-repeat;
-                    background-size: contain;
-                    border-bottom: solid #6e5335 3px;
-                }
-                .gameBarButton {
-                    display: inline-block;
-                    height: 19px;
-                    color: black;
-                    border: solid 1.5px;
-                    border-color: #9e7747;
-                    background-color:rgb(255, 245, 131);
-                    border-top-left-radius: 5px;
-                    border-top-right-radius: 5px;
-                    cursor: pointer;
-                    text-decoration: none;
-                    font-size: 11pt;
-                    padding: 2px 3px 1px 3px; 
-                }
-
-                .gameBarButtonSelected {
-                    background-color:rgb(233, 221, 81);
-                }
-
-                .gameBarButton img {
-                    height: 17px;
-                    padding-right: 3px;
-                    vertical-align: middle;
-                }
-
-                .gameBarButton:hover {
-                    background-color:rgb(250, 237, 90);
-                    text-decoration: none;
-                }
-
-                .gameBarButtonSelected:hover {
-                    background-color:rgb(223, 212, 82);
-                }
-
-            </style>
-        </div>
-        <!-- Run Flash content using Ruffle in current browsers. -->
-        <div id="ruffle"></div>
-        <p id="game-error" role="alert" hidden></p>
+    </header>
+    <div id="game-frame"><div id="ruffle"></div></div>
+    <p id="game-error" class="form-error" role="alert" hidden></p>
+    <p class="game-note">El juego se ajusta al ancho de tu pantalla. Para más espacio, gira tu dispositivo o usa pantalla completa. Algunos controles del juego original requieren ratón.</p>
         <script>
             const gameError = document.getElementById("game-error");
             function showGameError(error) {
@@ -101,13 +37,15 @@
                 const staticUrl = baseUrl + "/default01.static.socialpointgames.com/static/socialempires/";
                 const gameVersion = {{ GAMEVERSION | tojson }};
                 const player = window.RufflePlayer.newest().createPlayer();
-                player.style.cssText = "width: 760px; height: 600px; background-color: #669C2C;";
+                player.style.cssText = "width: 100%; height: 100%; background-color: #669C2C;";
                 document.getElementById("ruffle").appendChild(player);
                 player.load({
                     url: staticUrl + "flash/SELoader.swf?swftoload=" + encodeURIComponent(staticUrl + "flash/" + gameVersion),
                     backgroundColor: "#669C2C",
                     allowScriptAccess: false,
                     autoplay: "on",
+                    scale: "showAll",
+                    letterbox: "on",
                     parameters: {
                         spdebug: "notnull",
                         brk: "0",
@@ -116,6 +54,7 @@
                         skiphash12341: "notnull",
                         fb_sig_user: {{ save_info.userid | tojson }},
                         user_key: "123456789",
+                        accessToken: "local-account",
                         language: "en",
                         sex: "m",
                         lastLoggedIn: "1349266517",
@@ -131,6 +70,19 @@
                 showGameError(error);
             }
         </script>
-    </center>
-    </body>
+    <script>
+        const fullscreenButton = document.getElementById("fullscreen");
+        const gameFrame = document.getElementById("game-frame");
+        if (!gameFrame.requestFullscreen) fullscreenButton.hidden = true;
+        fullscreenButton.addEventListener("click", async () => {
+            try {
+                await gameFrame.requestFullscreen();
+            } catch (error) {
+                gameError.hidden = false;
+                gameError.textContent = "Tu navegador no permitió abrir la pantalla completa.";
+            }
+        });
+    </script>
+</main>
+</body>
 </html>

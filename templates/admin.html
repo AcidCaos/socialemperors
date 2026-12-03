@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Administración · Social Empires</title>
+    <link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="game-page">
+<main class="game-shell admin-page">
+    <header class="game-header"><h1>Administración</h1><a class="button" href="/play.html">Volver al juego</a></header>
+    <section class="admin-card">
+        <h2>Tu cuenta de prueba: {{ account.username }}</h2>
+        <p>Cash ilimitado: <strong>{{ 'Activado' if account.test_cash else 'Desactivado' }}</strong>.</p>
+        <p>Al activarlo, tu saldo se repone a 2.000.000.000 antes y después de cada lote de acciones. Al desactivarlo se restaura el saldo anterior a la prueba. Recarga el juego después de cambiar este modo.</p>
+        <form method="post">
+            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="test-cash">
+            <button type="submit">{{ 'Desactivar cash de prueba' if account.test_cash else 'Activar cash de prueba' }}</button>
+        </form>
+    </section>
+    <section class="admin-card">
+        <h2>Usuarios</h2>
+        <form method="get" class="admin-search">
+            <label for="q">Buscar por nombre</label>
+            <input id="q" name="q" maxlength="32" value="{{ query }}">
+            <button type="submit">Buscar</button>
+        </form>
+        <div class="table-scroll">
+        <table>
+            <thead><tr><th>Usuario</th><th>Rol</th><th>Estado</th><th>Acción</th></tr></thead>
+            <tbody>{% for user in users %}<tr>
+                <td>{{ user[1] }}</td><td>{{ 'Administrador' if user[2] else 'Jugador' }}</td>
+                <td>{{ 'Bloqueado' if user[3] else 'Activo' }}</td>
+                <td>{% if not user[2] %}<form method="post">
+                    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+                    <input type="hidden" name="user_id" value="{{ user[0] }}">
+                    <input type="hidden" name="action" value="{{ 'enable' if user[3] else 'disable' }}">
+                    <button type="submit">{{ 'Desbloquear' if user[3] else 'Bloquear' }}</button>
+                </form>{% else %}—{% endif %}</td>
+            </tr>{% else %}<tr><td colspan="4">No se encontraron usuarios.</td></tr>{% endfor %}</tbody>
+        </table>
+        </div>
+        {% if next_url %}<p><a href="{{ next_url }}">Siguientes 50 usuarios →</a></p>{% endif %}
+    </section>
+</main>
+</body>
+</html>

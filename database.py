@@ -1,0 +1,164 @@
+"""Transactional account/save storage; Neon in production, SQLite for local use."""
+import json
+import os
+import sqlite3
+import threading
+from contextlib import contextmanager
+from pathlib import Path
+
+from flask import g
+
+_pool = None
+_pool_url = None
+_pool_lock = threading.Lock()
+
+
+def configured():
+    return bool(os.environ.get('DATABASE_URL')) or not os.environ.get('RENDER')
+
+
+def postgres():
+    return bool(os.environ.get('DATABASE_URL'))
+
+
+@contextmanager
+def connection():
+    global _pool, _pool_url
+    url = os.environ.get('DATABASE_URL')
+    if url:
+        from psycopg_pool import ConnectionPool
+        with _pool_lock:
+            if _pool is None or _pool_url != url:
+                if _pool is not None:
+                    _pool.close()
+                _pool = ConnectionPool(url, min_size=0, max_size=5, timeout=15, open=True,
+                                       kwargs={'connect_timeout': 10})
+                _pool_url = url
+        with _pool.connection() as conn:
+            yield conn
+    else:
+        if not configured():
+            raise RuntimeError('Configure DATABASE_URL in Render before registering users.')
+        path = Path(os.environ.get('LOCAL_DATABASE_PATH', 'saves/accounts.sqlite3'))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(path, timeout=15)
+        conn.execute('PRAGMA foreign_keys=ON')
+        conn.execute('PRAGMA journal_mode=WAL')
+        try:
+            yield conn
+            conn.commit()
+        except BaseException:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+
+def execute(conn, sql, params=()):
+    return conn.execute(sql if postgres() else sql.replace('%s', '?'), params)
+
+
+def initialize():
+    if not configured():
+        print('Account registration requires DATABASE_URL in Render.')
+        return
+    with connection() as conn:
+        conn.execute('''CREATE TABLE IF NOT EXISTS accounts (
+            user_id TEXT PRIMARY KEY,
+            username TEXT NOT NULL UNIQUE,
+            password_hash TEXT NOT NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )''')
+        conn.execute('''CREATE TABLE IF NOT EXISTS game_saves (
+            user_id TEXT PRIMARY KEY REFERENCES accounts(user_id),
+            payload TEXT NOT NULL,
+            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )''')
+        conn.execute('''CREATE TABLE IF NOT EXISTS auth_attempts (
+            bucket TEXT NOT NULL,
+            window_start BIGINT NOT NULL,
+            attempts INTEGER NOT NULL,
+            PRIMARY KEY (bucket, window_start)
+        )''')
+        # Additive migration for existing deployments; no account/save is removed.
+        columns = {'is_admin': 'INTEGER NOT NULL DEFAULT 0',
+                   'disabled': 'INTEGER NOT NULL DEFAULT 0',
+                   'test_cash': 'INTEGER NOT NULL DEFAULT 0',
+                   'test_cash_original': 'BIGINT NOT NULL DEFAULT 0'}
+        if postgres():
+            for name, definition in columns.items():
+                conn.execute(f'ALTER TABLE accounts ADD COLUMN IF NOT EXISTS {name} {definition}')
+        else:
+            existing = {row[1] for row in conn.execute('PRAGMA table_info(accounts)')}
+            for name, definition in columns.items():
+                if name not in existing:
+                    conn.execute(f'ALTER TABLE accounts ADD COLUMN {name} {definition}')
+        conn.execute('CREATE INDEX IF NOT EXISTS auth_attempts_expiry ON auth_attempts (window_start)')
+    print('Account and save tables ready.')
+
+
+def request_connection():
+    if 'db_connection' not in g:
+        g.db_context = connection()
+        g.db_connection = g.db_context.__enter__()
+    return g.db_connection
+
+
+def finish_request(response):
+    conn = g.get('db_connection')
+    if conn is not None:
+        # Commit failed login attempts too; roll back failed game commands.
+        failed_game = response.status_code >= 400 and g.get('game_transaction', False)
+        if response.status_code >= 500 or failed_game:
+            conn.rollback()
+        else:
+            conn.commit()
+    return response
+
+
+def close_request(error):
+    context = g.pop('db_context', None)
+    g.pop('db_connection', None)
+    if context is not None:
+        context.__exit__(type(error) if error else None, error,
+                         error.__traceback__ if error else None)
+
+
+def load_save(user_id, lock=False):
+    conn = request_connection()
+    if lock and not postgres():
+        if not conn.in_transaction:
+            conn.execute('BEGIN IMMEDIATE')
+    suffix = ' FOR UPDATE' if lock and postgres() else ''
+    row = execute(conn, 'SELECT payload FROM game_saves WHERE user_id=%s' + suffix,
+                  (user_id,)).fetchone()
+    return json.loads(row[0]) if row else None
+
+
+def write_save(user_id, payload):
+    execute(request_connection(), '''INSERT INTO game_saves (user_id, payload)
+        VALUES (%s, %s) ON CONFLICT (user_id) DO UPDATE
+        SET payload=excluded.payload, updated_at=CURRENT_TIMESTAMP''',
+        (user_id, json.dumps(payload)))
+
+
+def account_by_username(username):
+    return execute(request_connection(),
+                   'SELECT user_id, password_hash FROM accounts WHERE username=%s',
+                   (username,)).fetchone()
+
+
+def create_account(user_id, username, password_hash):
+    row = execute(request_connection(), '''INSERT INTO accounts
+        (user_id, username, password_hash) VALUES (%s, %s, %s)
+        ON CONFLICT (username) DO NOTHING RETURNING user_id''',
+        (user_id, username, password_hash)).fetchone()
+    return row is not None
+
+
+def account_by_id(user_id):
+    row = execute(request_connection(), """SELECT user_id, username, is_admin,
+        disabled, test_cash, test_cash_original FROM accounts WHERE user_id=%s""",
+        (user_id,)).fetchone()
+    keys = ('user_id', 'username', 'is_admin', 'disabled', 'test_cash', 'test_cash_original')
+    return dict(zip(keys, row)) if row else None

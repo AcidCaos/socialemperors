@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: socialemperors
+    name: socialempires
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
@@ -11,5 +11,7 @@ services:
         value: 3.12.8
       - key: SECRET_KEY
         generateValue: true
-      - key: SAVES_DIR
-        value: saves
+      - key: DATABASE_URL
+        sync: false
+      - key: GUNICORN_THREADS
+        value: "4"

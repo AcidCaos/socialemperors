@@ -3,7 +3,11 @@ import os
 import json
 import urllib.request
 import urllib.error
+import urllib.parse
 import secrets
+import shutil
+import re
+import database
 if os.name == 'nt':
     os.system("color")
     os.system("title Social Empires Server")
@@ -16,12 +20,12 @@ from get_game_config import get_game_config, patch_game_config
 
 print (" [+] Loading players...")
 from get_player_info import get_player_info, get_neighbor_info
-from sessions import load_saved_villages, all_saves_userid, all_saves_info, save_info, new_village, fb_friends_str
+from sessions import load_saved_villages, all_saves_userid, save_info, fb_friends_str, neighbor_session
 load_saved_villages()
 
 print (" [+] Loading server...")
-from flask import Flask, render_template, send_from_directory, request, redirect, session
-from flask.debughelpers import attach_enctype_error_multidict
+from flask import Flask, render_template, send_from_directory, request, redirect, session, abort
+from werkzeug.utils import safe_join
 from command import command
 from engine import timestamp_now
 from version import version_name
@@ -33,7 +37,15 @@ host = os.environ.get('HOST', '127.0.0.1')
 port = int(os.environ.get('PORT', '5050'))
 
 app = Flask(__name__, template_folder=TEMPLATES_DIR)
+if os.environ.get("RENDER") and not os.environ.get("SECRET_KEY"):
+    raise RuntimeError("SECRET_KEY must be set in Render")
 app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
+from werkzeug.middleware.proxy_fix import ProxyFix
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
+from accounts import setup, account_form
+setup(app)
+from administration import setup as setup_administration
+setup_administration(app)
 
 @app.context_processor
 def public_urls():
@@ -55,26 +67,10 @@ print (" [+] Configuring server routes...")
 
 @app.route("/", methods=['GET', 'POST'])
 def login():
-    # Log out previous session
-    session.pop('USERID', default=None)
-    session.pop('GAMEVERSION', default=None)
-    # Reload saves. Allows saves modification without server reset
-    load_saved_villages()
-    # If logging in, set session USERID, and go to play
-    if request.method == 'POST':
-        session['USERID'] = request.form['USERID']
-        session['GAMEVERSION'] = request.form['GAMEVERSION']
-        print("[LOGIN] USERID:", request.form['USERID'])
-        print("[LOGIN] GAMEVERSION:", request.form['GAMEVERSION'])
-        return redirect("/play.html")
-    # Login page
-    if request.method == 'GET':
-        saves_info = all_saves_info()
-        return render_template("login.html", saves_info=saves_info, version=version_name)
+    return account_form()
 
 @app.route("/play.html")
 def play():
-    print(session)
 
     if 'USERID' not in session:
         return redirect("/")
@@ -92,7 +88,6 @@ def play():
 
 @app.route("/ruffle.html")
 def ruffle():
-    print(session)
 
     if 'USERID' not in session:
         return redirect("/")
@@ -111,9 +106,8 @@ def ruffle():
 
 @app.route("/new.html")
 def new():
-    session['USERID'] = new_village()
-    session['GAMEVERSION'] = "SocialEmpires0926bsec.swf"
-    return redirect("play.html")
+    # Old bookmarks cannot create unowned or replacement empires.
+    return redirect('/play.html' if session.get('USERID') else '/register')
 
 @app.route("/crossdomain.xml")
 def crossdomain():
@@ -144,33 +138,34 @@ def similar_05122012_dynamic():
 
 @app.route("/default01.static.socialpointgames.com/static/socialempires/<path:path>")
 def static_assets_loader(path):
-    # return send_from_directory(ASSETS_DIR, path)
-    if not os.path.exists(ASSETS_DIR + "/"+ path):
-        # File does not exists in provided assets
-        if not os.path.exists(f"{BASE_DIR}/download_assets/assets/{path}"):
-            # Download file from SP's CDN if it doesn't exist
-
-            # Make directory
-            directory = os.path.dirname(f"{BASE_DIR}/download_assets/assets/{path}")
-            if not os.path.exists(directory):
-                os.makedirs(directory)
-
-            # Download File
-            URL = f"https://static.socialpointgames.com/static/socialempires/assets/{path}"
-            try:
-                response = urllib.request.urlretrieve(URL, f"{BASE_DIR}/download_assets/assets/{path}")
-            except urllib.error.HTTPError:
-                return ("", 404)
-
-            print(f"====== DOWNLOADED ASSET: {URL}")
-            return send_from_directory(f"{BASE_DIR}/download_assets/assets", path)
-        else:
-            # Use downloaded CDN asset
-            print(f"====== USING EXTERNAL: download_assets/assets/{path}")
-            return send_from_directory(f"{BASE_DIR}/download_assets/assets", path)
-    else:
-        # Use provided asset
+    # Keep all user-supplied paths inside the assets/cache directories.
+    asset = safe_join(ASSETS_DIR, path)
+    cache_dir = os.path.join(BASE_DIR, 'download_assets', 'assets')
+    cached = safe_join(cache_dir, path)
+    if asset is None or cached is None:
+        abort(404)
+    if os.path.isfile(asset):
         return send_from_directory(ASSETS_DIR, path)
+    if not os.path.isfile(cached):
+        os.makedirs(os.path.dirname(cached), exist_ok=True)
+        url = 'https://static.socialpointgames.com/static/socialempires/assets/' + urllib.parse.quote(path, safe='/')
+        # Temporary files avoid serving partially downloaded assets to another worker.
+        import tempfile
+        temporary = None
+        try:
+            with urllib.request.urlopen(url, timeout=15) as source:
+                with tempfile.NamedTemporaryFile(dir=os.path.dirname(cached), delete=False) as target:
+                    temporary = target.name
+                    shutil.copyfileobj(source, target)
+            os.replace(temporary, cached)
+        except urllib.error.HTTPError:
+            abort(404)
+        except (urllib.error.URLError, TimeoutError):
+            abort(502)
+        finally:
+            if temporary is not None and os.path.exists(temporary):
+                os.unlink(temporary)
+    return send_from_directory(cache_dir, path)
 
 ## GAME DYNAMIC
 
@@ -180,7 +175,6 @@ def track_game_status_response():
     installId = request.values['installId']
     user_id = request.values['user_id']
 
-    print(f"track_game_status: status={status}, installId={installId}, user_id={user_id}. --", request.values)
     return ("", 200)
 
 @app.route("/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/get_game_config.php", methods=['GET','POST'])
@@ -193,7 +187,6 @@ def get_game_config_response():
         spdebug = request.values['spdebug']
     language = request.values['language']
 
-    print(f"get_game_config: USERID: {USERID}. --", request.values)
     return get_game_config()
 
 @app.route("/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/get_player_info.php", methods=['POST'])
@@ -206,9 +199,18 @@ def get_player_info_response():
     neighbors = request.values['neighbors'] if 'neighbors' in request.values else None
     client_id = request.values['client_id']
     user = request.values['user'] if 'user' in request.values else None
-    map = int(request.values['map']) if 'map' in request.values else None
+    try:
+        map = int(request.values.get('map', 0))
+    except ValueError:
+        abort(400)
+    if map < 0:
+        abort(400)
 
-    print(f"get_player_info: USERID: {USERID}. user: {user} --", request.values)
+
+    if user is not None and not user.startswith("100000"):
+        neighbor = neighbor_session(user)
+        if neighbor is None or map >= len(neighbor['maps']):
+            abort(404)
 
     # Current Player
     if user is None:
@@ -219,7 +221,9 @@ def get_player_info_response():
     or user == Constant.NEIGHBOUR_ARTHUR_GUINEVERE_3:
         return (get_neighbor_info(user, map), 200)
     # Quest
-    elif user.startswith("100000"): # Dirty but quick
+    elif user.startswith("100000"):
+        if not re.fullmatch(r"100000[0-9]+", user):
+            abort(404)
         return get_quest_map(user)
     # Neighbor
     else:
@@ -242,12 +246,12 @@ def sync_error_track_response():
     description = request.values['description']
     user_id = request.values['user_id']
 
-    print(f"sync_error_track: USERID: {USERID}. [Error: {error}] tries: {tries}. --", request.values)
     return ("", 200)
 
 @app.route("/null")
 def flash_sync_error_response():
     sp_ref_cat = request.values['sp_ref_cat']
+    reason = "reload"
 
     if sp_ref_cat == "flash_sync_error":
         reason = "reload On Sync Error"
@@ -256,27 +260,27 @@ def flash_sync_error_response():
     elif sp_ref_cat == "flash_reload_attack":
         reason = "reload On End Attack"
 
-    print("flash_sync_error", reason, ". --", request.values)
     return redirect("/play.html")
 
 @app.route("/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/command.php", methods=['POST'])
 def command_response():
-    spdebug = None
-
-    USERID = request.values['USERID']
-    user_key = request.values['user_key']
-    if 'spdebug' in request.values:
-        spdebug = request.values['spdebug']
-    language = request.values['language']
-    client_id = request.values['client_id']
-
-    print(f"command: USERID: {USERID}. --", request.values)
-
+    USERID = session['USERID']
+    # Authentication comes from the signed session; unused client metadata is optional.
     data_str = request.values['data']
-    data_hash = data_str[:64]
-    assert data_str[64] == ';'
-    data_payload = data_str[65:]
-    data = json.loads(data_payload)
+    if len(data_str) < 65 or data_str[64] != ';':
+        abort(400)
+    try:
+        data = json.loads(data_str[65:])
+    except json.JSONDecodeError:
+        abort(400)
+    if not isinstance(data, dict) or not all(key in data for key in
+            ('ts', 'first_number', 'accessToken', 'tries', 'publishActions', 'commands')):
+        abort(400)
+    if not isinstance(data['commands'], list) or len(data['commands']) > 2000:
+        abort(400)
+    if any(not isinstance(item, dict) or 'cmd' not in item or not isinstance(item.get('args'), list)
+           for item in data['commands']):
+        abort(400)
 
     command(USERID, data)
     
