@@ -15,11 +15,15 @@
         <a href="/admin?filter=testers#users">Cuentas de prueba <span>{{ metrics.testers }}</span></a>
         <a href="#diagnosis">Sincronización</a>
     </nav>
-    <div class="sidebar-bottom"><span class="connection-dot"></span> Base de datos conectada<small>Versión {{ build }}</small></div>
+    <div class="sidebar-bottom"><span class="connection-dot"></span> Base de datos conectada<small>Versión {{ build }}</small>
+        <form method="post" action="/logout" class="admin-logout-form"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button type="submit" class="admin-logout">Cerrar sesión</button></form>
+    </div>
 </aside>
 <main class="admin-main">
     <header class="admin-topbar"><div><p class="eyebrow">CENTRO DE CONTROL</p><h1>Administración del imperio</h1><p class="subtle">Gestiona cuentas, permisos y partidas de prueba desde un solo lugar.</p></div>
-        <div class="admin-identity"><span class="avatar">{{ account.username[0]|upper }}</span><div><strong>{{ account.username }}</strong><small>{{ 'Administrador principal' if is_owner else 'Administrador' }}</small></div></div>
+        <div class="admin-identity"><span class="avatar">{{ account.username[0]|upper }}</span><div><strong>{{ account.username }}</strong><small>{{ 'Administrador principal' if is_owner else 'Administrador' }}</small></div>
+            <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button type="submit" class="admin-button">Cerrar sesión</button></form>
+        </div>
     </header>
     {% for category, message in get_flashed_messages(with_categories=true) %}<div class="admin-notice" role="status">{{ message }}</div>{% endfor %}
     <section class="metric-grid" aria-label="Estadísticas de cuentas">
@@ -41,7 +45,7 @@
             </div>
             <p class="card-tip">En la partida, usa <strong>Sincronizar partida y cash</strong>. El juego confirma primero las acciones pendientes y después actualiza el saldo visible.</p>
         </article>{% endif %}
-        <article class="dashboard-card">
+        {% if not is_owner %}<article class="dashboard-card">
             <div class="card-heading"><div><p class="eyebrow">ESTADO DE TU PARTIDA</p><h2>Guardado y sincronización</h2></div><span class="connection-dot"></span></div>
             <dl class="save-facts">
                 <div><dt>Último guardado</dt><dd><time data-local="{{ status.saved_at if status else '' }}">{{ status.saved_at if status else 'Sin partida' }}</time></dd></div>
@@ -51,8 +55,11 @@
             </dl>
             <button class="admin-button" id="copy-diagnostics" type="button">Copiar diagnóstico de mi cuenta</button><span id="copy-result" role="status"></span>
             <textarea id="diagnostic-fallback" readonly hidden aria-label="Diagnóstico para copiar"></textarea>
-            {% if is_owner %}<form method="post" data-confirm="¿Habilitar el progreso completo del Dragón Supremo para esta cuenta?"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="unlock-supreme-dragon"><button class="admin-button" type="submit">Habilitar Dragón Supremo</button></form>{% endif %}
-        </article>
+        </article>{% else %}<article class="dashboard-card admin-only-card">
+            <div class="card-heading"><div><p class="eyebrow">ACCESO ADMINISTRATIVO</p><h2>Gestión de cuentas</h2></div><span class="status-pill green">Activo</span></div>
+            <p class="subtle">Esta cuenta solo puede administrar usuarios, permisos, contraseñas y partidas. El acceso al juego está deshabilitado para el administrador.</p>
+            <div class="card-actions"><a class="admin-button primary-action" href="#users">Administrar usuarios <span aria-hidden="true">↓</span></a></div>
+        </article>{% endif %}
     </section>
     <section class="dashboard-card users-card" id="users">
         <div class="card-heading"><div><p class="eyebrow">COMUNIDAD</p><h2>Usuarios y permisos</h2></div><span class="table-count">Hasta 50 usuarios por página</span></div>
