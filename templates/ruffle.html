@@ -86,41 +86,51 @@
 
             </style>
         </div>
-        <!-- EMBED GAME -->
-        <object>
-            <div id='ruffle'></div>
-            <script>
-                var ruffle = window.RufflePlayer.newest(),
-                player = Object.assign(document.getElementById("ruffle").appendChild(ruffle.createPlayer()), {
-                    width: 760,
-                    height: 600,
-                    style: 'width: 760px; height: 600px; background-color: #669C2C;',
-                });
-                player.load({ // https://ruffle.rs/js-docs/master/interfaces/URLLoadOptions.html
-                    url: "{{SERVER_URL}}/default01.static.socialpointgames.com/static/socialempires/flash/SELoader.swf?swftoload={{SERVER_URL}}/default01.static.socialpointgames.com/static/socialempires/flash/{{GAMEVERSION}}",
+        <!-- Run Flash content using Ruffle in current browsers. -->
+        <div id="ruffle"></div>
+        <p id="game-error" role="alert" hidden></p>
+        <script>
+            const gameError = document.getElementById("game-error");
+            function showGameError(error) {
+                console.error("Ruffle could not load the game", error);
+                gameError.hidden = false;
+                gameError.textContent = "No se pudo cargar el juego. Recarga la página o revisa la consola del navegador.";
+            }
+            try {
+                const baseUrl = {{ SERVER_URL | tojson }};
+                const staticUrl = baseUrl + "/default01.static.socialpointgames.com/static/socialempires/";
+                const gameVersion = {{ GAMEVERSION | tojson }};
+                const player = window.RufflePlayer.newest().createPlayer();
+                player.style.cssText = "width: 760px; height: 600px; background-color: #669C2C;";
+                document.getElementById("ruffle").appendChild(player);
+                player.load({
+                    url: staticUrl + "flash/SELoader.swf?swftoload=" + encodeURIComponent(staticUrl + "flash/" + gameVersion),
                     backgroundColor: "#669C2C",
                     allowScriptAccess: false,
-                    autoplay: true,
-                    parameters: '\
-                        spdebug=notnull&brk=0\
-                        &staticUrl={{SERVER_URL}}/default01.static.socialpointgames.com/static/socialempires/&brk=0\
-                        &dynamicUrl={{SERVER_URL}}/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/&brk=0\
-                        &skiphash12341=notnull&brk=0\
-                        &fb_sig_user={{save_info.userid}}&brk=0\
-                        &user_key=123456789&brk=0\
-                        &language=en&brk=0\
-                        &accessToken=AAABbZAm0wdMUBALsOrR0Ho68CLjaOT8SV3vftKg9mbo1zZColaW5FljRVaLxPGxXXnm1M98mTZCAttcQ4GHwvSyXfsyxYmvKMH8Hmn5iliSPnjvIsZA6&brk=0\
-                        &sex=m&brk=0\
-                        &lastLoggedIn=1349266517&brk=0\
-                        &dailyBonus=0&brk=0\
-                        &friendsInfo[{"first_name":"AcidCaos","uid":"100000","pic_square":"{{SERVER_URL}}/img/profile/x.jpg"}}]&brk=0\
-                        &serverTime={{serverTime}}&brk=0\
-                        &forceSyncError=1&brk=0\
-                        &forceAttackReload=0&brk=0\
-                        &forceQuestReload=0&brk=0'
-                });
-            </script>
-        </object>
+                    autoplay: "on",
+                    parameters: {
+                        spdebug: "notnull",
+                        brk: "0",
+                        staticUrl: staticUrl,
+                        dynamicUrl: baseUrl + "/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/",
+                        skiphash12341: "notnull",
+                        fb_sig_user: {{ save_info.userid | tojson }},
+                        user_key: "123456789",
+                        language: "en",
+                        sex: "m",
+                        lastLoggedIn: "1349266517",
+                        dailyBonus: "0",
+                        friendsInfo: JSON.stringify({{ friendsInfo | tojson }}),
+                        serverTime: String({{ serverTime | tojson }}),
+                        forceSyncError: "1",
+                        forceAttackReload: "0",
+                        forceQuestReload: "0"
+                    }
+                }).catch(showGameError);
+            } catch (error) {
+                showGameError(error);
+            }
+        </script>
     </center>
     </body>
 </html>
