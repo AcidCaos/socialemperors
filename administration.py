@@ -153,7 +153,12 @@ def setup(app):
             elif action == 'unlock-supreme-dragon':
                 if not is_primary_admin(account):
                     abort(403)
-                target_id = account['user_id']
+                target_id = request.form.get('user_id') or account['user_id']
+                target = database.account_by_id(target_id)
+                if not target:
+                    abort(404)
+                if target['is_admin'] and not is_primary_admin(account):
+                    abort(403)
                 save = database.load_save(target_id, lock=True)
                 if save is None:
                     abort(404)

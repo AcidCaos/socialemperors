@@ -293,9 +293,10 @@ def test_owner_can_edit_user_and_email_from_admin(monkeypatch):
 
 def test_owner_can_unlock_supreme_dragon_progress(monkeypatch):
     admin = provision_admin(monkeypatch)
-    response = admin.post('/admin', data={'csrf': admin_token(admin), 'action': 'unlock-supreme-dragon'})
+    player = app.test_client(); register(player, 'dragon_player')
+    response = admin.post('/admin', data={'csrf': admin_token(admin), 'action': 'unlock-supreme-dragon', 'user_id': user_id(player)})
     assert response.status_code == 302
-    save = read_save(user_id(admin))
+    save = read_save(user_id(player))
     assert save['privateState']['templeStep'] == list(range(12))
     assert save['privateState']['timeStampTemple'] == 0
     assert any(int(item[0]) == 2003 for item in save['maps'][0]['items'])

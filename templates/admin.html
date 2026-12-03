@@ -72,6 +72,7 @@
                     <form method="post"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="user_id" value="{{ user[0] }}"><input type="hidden" name="action" value="{{ 'test-disable' if user[6] else 'test-enable' }}">
                         <button type="submit">{{ 'Quitar pruebas' if user[6] else 'Habilitar pruebas' }}</button>
                     </form>
+                    {% if is_owner %}<form method="post" data-confirm="¿Habilitar el Dragón Supremo para esta cuenta?"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="user_id" value="{{ user[0] }}"><input type="hidden" name="action" value="unlock-supreme-dragon"><button type="submit">Habilitar Dragón Supremo</button></form>{% endif %}
                     <details class="maintenance-action"><summary>Nivel y recursos</summary>
                         <form method="post" data-confirm="¿Subir todas las ciudades de esta cuenta al nivel máximo?">
                             <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="user_id" value="{{ user[0] }}"><input type="hidden" name="action" value="max-level">
