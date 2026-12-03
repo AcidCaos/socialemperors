@@ -160,10 +160,14 @@ def setup(app):
                 private = save.setdefault('privateState', {})
                 private['templeStep'] = list(range(12))
                 private['timeStampTemple'] = 0
+                # Grant the final unit directly so the admin account does not
+                # need to enter the game (the admin account is configuration-only).
+                if not any(int(item[0]) == 2003 for item in save['maps'][0].get('items', []) if item):
+                    save['maps'][0].setdefault('items', []).append([2003, 600, -600, 0, int(time.time()), 0, [], {}])
                 database.write_save(target_id, save)
                 database.execute(conn, 'UPDATE accounts SET game_generation=game_generation+1 WHERE user_id=%s', (target_id,))
                 database.record_event(conn, target_id, 'admin_action', 'supreme_dragon_unlocked by ' + account['username'])
-                flash('Progreso del Dragón Supremo habilitado. Abre el templo y reclama el dragón.', 'success')
+                flash('Dragón Supremo habilitado y añadido a la ciudad. El administrador no necesita abrir el juego.', 'success')
                 return redirect('/admin')
             elif action in ('test-cash', 'test-enable', 'test-disable', 'refill'):
                 target_id = request.form.get('user_id') or account['user_id']

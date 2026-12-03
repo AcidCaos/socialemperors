@@ -298,6 +298,7 @@ def test_owner_can_unlock_supreme_dragon_progress(monkeypatch):
     save = read_save(user_id(admin))
     assert save['privateState']['templeStep'] == list(range(12))
     assert save['privateState']['timeStampTemple'] == 0
+    assert any(int(item[0]) == 2003 for item in save['maps'][0]['items'])
 
 
 def test_admin_cash_is_refilled_and_regular_cash_is_unchanged(monkeypatch):
