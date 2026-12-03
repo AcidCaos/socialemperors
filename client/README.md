@@ -27,3 +27,7 @@ are persisted through `/api/preferences`; visual weather/day-night/snow layers
 are pointer-transparent and cannot intercept game clicks. The original client
 has no building-night-lights or blood setting, so those reference controls are
 shown disabled, rather than pretending to modify gameplay.
+
+The bridge timer runs twice per second; the UI reads state every 1.5 seconds
+only in visible tabs. Medium quality is the default; existing explicit quality
+choices remain available. Loader URLs include a content hash to avoid stale code.

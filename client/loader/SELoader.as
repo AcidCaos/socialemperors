@@ -53,7 +53,7 @@ package loader
       private var bridgeTimer:Timer;
       private var restoredTutorial:Boolean = false;
       private var restoreSelection:Boolean = false;
-      private var preferredQuality:String = "high";
+      private var preferredQuality:String = "medium";
       private var browserReady:Boolean = false;
       
       public function SELoader()
@@ -125,7 +125,7 @@ package loader
             ExternalInterface.addCallback("resumeTutorialInput", this.resumeTutorialInput);
             ExternalInterface.addCallback("setBrowserReady", this.setBrowserReady);
          }
-         this.bridgeTimer = new Timer(200);
+         this.bridgeTimer = new Timer(500);
          this.bridgeTimer.addEventListener(TimerEvent.TIMER, this.maintainTutorial);
          this.bridgeTimer.start();
       }

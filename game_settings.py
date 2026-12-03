@@ -8,7 +8,7 @@ import database
 from accounts import valid_csrf
 
 DEFAULTS = {'music': False, 'effects': True, 'volume': 65, 'weather': False,
-            'dayNight': False, 'snow': False, 'quality': 'high', 'language': 'es'}
+            'dayNight': False, 'snow': False, 'quality': 'medium', 'language': 'es'}
 TRANSLATIONS = json.loads((Path(__file__).parent / 'config' / 'locales' / 'es.json').read_text())
 
 

@@ -88,7 +88,10 @@ def all_saves_info():
 
 def neighbor_session(USERID):
     # Registered players' private state is never exposed through neighbor APIs.
-    return copy.deepcopy(__villages.get(USERID))
+    village = copy.deepcopy(__villages.get(USERID))
+    if village:
+        village['playerInfo']['pic'] = local_picture(village['playerInfo'].get('pic'))
+    return village
 
 
 def public_neighbors():
@@ -98,9 +101,13 @@ def public_neighbors():
     return [v for key, v in __villages.items() if key not in arthurs]
 
 
+def local_picture(value):
+    return value if isinstance(value, str) and value.startswith('/img/profile/') else '/img/profile/1025.png'
+
+
 def fb_friends_str(USERID):
     return [{'uid': v['playerInfo']['pid'],
-             'pic_square': v['playerInfo'].get('pic') or '/img/profile/1025.png'}
+             'pic_square': local_picture(v['playerInfo'].get('pic'))}
             for v in public_neighbors()]
 
 
@@ -108,6 +115,7 @@ def neighbors(USERID):
     result = []
     for village in public_neighbors():
         neighbor = copy.deepcopy(village['playerInfo'])
+        neighbor['pic'] = local_picture(neighbor.get('pic'))
         for key in ('coins', 'xp', 'level', 'stone', 'wood', 'food'):
             neighbor[key] = village['maps'][0][key]
         result.append(neighbor)

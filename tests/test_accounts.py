@@ -544,6 +544,8 @@ def test_spanish_tutorial_and_settings_loader_are_served():
     assert {x['id']:x['text'] for x in r.json['localization_strings']}[7]=='Select the villager'
     html=c.get('/play.html').get_data(as_text=True)
     assert 'SELoaderSettings.swf' in html and 'forceScale: true' in html
+    assert '/static/vendor/ruffle/0.8.0/ruffle.js' in html and 'unpkg.com' not in html
+    assert 'backgroundExecutionMode: "none"' in html
     assert 'settings-dialog' in html and 'No incluida en este cliente' in html
     assert c.get('/static/game-settings.js').status_code==200
     assert c.get('/default01.static.socialpointgames.com/static/socialempires/flash/SELoaderSettings.swf').status_code==200
@@ -657,3 +659,47 @@ def test_owner_password_change_survives_bootstrap(monkeypatch):
     bootstrap_admin()  # ADMIN_PASSWORD still contains the old provisioning password.
     another=app.test_client()
     assert another.post('/',data={'csrf':csrf(another),'username':'PedroNarvaez','password':'changed-owner-password'}).status_code==302
+
+
+def test_config_compression_reuses_encoding_without_changing_payload():
+    import gzip
+    from web_delivery import encoded_config
+    c=app.test_client();register(c);uid=user_id(c)
+    form=command_form(uid);headers={'Origin':'http://localhost'}
+    raw=c.post(GAME_PREFIX+'get_game_config.php',data=form,headers=headers)
+    zipped=c.post(GAME_PREFIX+'get_game_config.php',data=form,headers={**headers,'Accept-Encoding':'gzip'})
+    assert zipped.headers['Content-Encoding']=='gzip'
+    assert gzip.decompress(zipped.data)==raw.data
+    assert len(zipped.data)<len(raw.data)//3
+    assert encoded_config('en') is encoded_config('en')
+    refused=c.post(GAME_PREFIX+'get_game_config.php',data=form,headers={**headers,'Accept-Encoding':'gzip;q=0'})
+    assert 'Content-Encoding' not in refused.headers
+
+
+def test_vendor_runtime_compression_and_asset_conditional_cache():
+    import gzip
+    subprocess.run([sys.executable,'tools/prepare_web_assets.py'],check=True)
+    c=app.test_client()
+    path='/static/vendor/ruffle/0.8.0/ruffle_web_bg.QDRSAAAZ.wasm'
+    response=c.get(path,headers={'Accept-Encoding':'gzip'})
+    assert response.status_code==200 and response.mimetype=='application/wasm'
+    assert response.headers['Content-Encoding']=='gzip'
+    assert gzip.decompress(response.data)[:4]==b'\x00asm'
+    assert 'max-age=31536000' in response.headers['Cache-Control']
+    swf='/default01.static.socialpointgames.com/static/socialempires/fx/p.miniFireball2.swf'
+    asset=c.get(swf);assert asset.status_code==200
+    assert c.get(swf,headers={'If-None-Match':asset.headers['ETag']}).status_code==304
+    assert 'max-age=604800' in asset.headers['Cache-Control']
+
+
+def test_missing_asset_is_not_fetched_repeatedly(monkeypatch):
+    import urllib.error
+    calls=[]
+    def missing(*args,**kwargs):
+        calls.append(args[0]);raise urllib.error.HTTPError(args[0],404,'Not found',{},None)
+    monkeypatch.setattr('server.urllib.request.urlopen',missing)
+    path='/default01.static.socialpointgames.com/static/socialempires/fx/missing-'+uuid.uuid4().hex+'.swf'
+    c=app.test_client()
+    assert c.get(path).status_code==404
+    assert c.get(path).status_code==404
+    assert len(calls)==1

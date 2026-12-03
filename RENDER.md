@@ -163,3 +163,32 @@ paquete. La sincronización del cash usa el puente nativo en todos los modos y
 no vuelve a cargar el mapa. Las capas antiguas de lluvia/nieve se desactivan al
 abrir la cuenta; se pueden volver a habilitar con una intensidad reducida o
 apagar juntas con **Desactivar efectos visuales**.
+
+
+## Entrega de recursos y rendimiento
+
+Ruffle 0.8.0 se incluye en `static/vendor/ruffle/0.8.0`, con sus licencias y
+hashes. No depende de un CDN para arrancar. `render-start.sh` ejecuta
+`tools/prepare_web_assets.py` para crear gzip de JS/WASM; el navegador recibe
+WASM de aproximadamente 4,9 MiB en lugar de 14 MiB. Los archivos versionados del
+reproductor se almacenan en caché durante un año; los recursos del juego durante
+una semana, con ETag/304. El loader usa un hash en su URL para actualizarse.
+
+La configuración JSON traducida se codifica una vez por idioma y worker y se
+transfiere comprimida cuando el navegador acepta gzip. Las respuestas con
+partidas, sesiones y administración siguen sin caché compartida. Los recursos
+faltantes usan un tiempo de espera de tres segundos, exclusión por ruta y una
+caché negativa acotada para evitar descargar repetidamente el mismo archivo.
+Los archivos descargados siguen publicándose mediante reemplazo atómico.
+
+`tools/build_missing_fireball.py` reconstruye el efecto `p.miniFireball2` que no
+estaba incluido, reutilizando la animación de fuego local con el nombre de clase
+correcto. Evita cuatro fallos consecutivos al iniciar; es una sustitución visual.
+La calidad predeterminada es Media; puede reducirse a Baja en Ajustes. Las
+consultas de estado pasan a una por minuto y se suspenden en pestañas ocultas.
+Ruffle también pausa la reproducción mientras la pestaña está oculta; evita
+trabajo en segundo plano y un fallo de workers Blob observado en WebKit.
+Esto reduce trabajo adicional, pero el motor Flash sigue ejecutándose en Ruffle:
+no se garantiza el mismo FPS en todos los dispositivos ni la compatibilidad de
+cada función del cliente original. Render gratuito también puede tardar en
+arrancar tras suspenderse por inactividad.

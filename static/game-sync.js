@@ -44,7 +44,7 @@ class GameSyncController {
         });
         window.addEventListener('offline', () => this.setStatus('error', 'Sin conexión', 'No cierres la partida hasta recuperar la conexión y guardar.'));
         this.button.disabled = true;
-        this.pollTimer = window.setInterval(() => this.refreshState(), 20000);
+        this.pollTimer = window.setInterval(() => { if (!document.hidden && !this.pending && !this.syncing) this.refreshState(); }, 60000);
     }
     updateReadiness() {
         this.ready = this.flashReady && this.initialSaveConfirmed;

@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="/static/game-settings.css">
     <script src="/static/game-settings.js"></script>
     <script src="/static/game-sync.js"></script>
-    <script src="https://unpkg.com/@ruffle-rs/ruffle/ruffle.js"></script>
+    <script src="/static/vendor/ruffle/0.8.0/ruffle.js"></script>
 </head>
 <body class="game-page">
 <main class="game-shell">
@@ -73,8 +73,11 @@
                     csrf: {{ csrf_token() | tojson }}, preferences: {{ preferences | tojson }}
                 });
                 player.load({
-                    url: staticUrl + "flash/SELoaderSettings.swf?swftoload=" + encodeURIComponent(staticUrl + "flash/" + gameVersion),
+                    url: staticUrl + "flash/SELoaderSettings.swf?v={{ LOADER_REVISION }}&swftoload=" + encodeURIComponent(staticUrl + "flash/" + gameVersion),
                     backgroundColor: "#669C2C",
+                    quality: {{ preferences.quality | tojson }},
+                    logLevel: "error",
+                    backgroundExecutionMode: "none",
                     allowScriptAccess: true,
                     autoplay: "on",
                     scale: "showAll",

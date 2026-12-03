@@ -43,7 +43,9 @@ class GameSettingsController {
         });
         this.render();
         this.applyVisuals();
-        this.timer = window.setInterval(() => this.checkNative(), 500);
+        this.timer = window.setInterval(() => {
+            if (!document.hidden) this.checkNative();
+        }, 1500);
     }
     native(name, ...args) {
         try {

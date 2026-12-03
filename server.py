@@ -10,6 +10,7 @@ import secrets
 import shutil
 import re
 import database
+from web_delivery import cached_file, config_response, asset_lock, recently_missing, remember_missing
 if os.name == 'nt':
     os.system("color")
     os.system("title Social Empires Server")
@@ -35,6 +36,9 @@ from constants import Constant
 from quests import get_quest_map
 from bundle import ASSETS_DIR, STUB_DIR, TEMPLATES_DIR, BASE_DIR
 
+with open(os.path.join(ASSETS_DIR, 'flash', 'SELoaderSettings.swf'), 'rb') as loader_source:
+    LOADER_REVISION = hashlib.sha256(loader_source.read()).hexdigest()[:12]
+
 host = os.environ.get('HOST', '127.0.0.1')
 port = int(os.environ.get('PORT', '5050'))
 
@@ -54,7 +58,7 @@ setup_game_settings(app)
 @app.context_processor
 def public_urls():
     # Render supplies its public HTTPS URL; local runs use the request origin.
-    return {"SERVER_URL": os.environ.get("RENDER_EXTERNAL_URL", request.url_root).rstrip("/")}
+    return {"LOADER_REVISION": LOADER_REVISION, "SERVER_URL": os.environ.get("RENDER_EXTERNAL_URL", request.url_root).rstrip("/")}
 
 @app.get("/healthz")
 def healthz():
@@ -130,15 +134,15 @@ def css(path):
 
 @app.route("/default01.static.socialpointgames.com/static/socialempires/swf/05122012_projectiles.swf")
 def similar_05122012_projectiles():
-    return send_from_directory(ASSETS_DIR + "/swf", "20130417_projectiles.swf")
+    return cached_file(ASSETS_DIR + "/swf", "20130417_projectiles.swf")
 
 @app.route("/default01.static.socialpointgames.com/static/socialempires/swf/05122012_magicParticles.swf")
 def similar_05122012_magicParticles():
-    return send_from_directory(ASSETS_DIR + "/swf", "20131010_magicParticles.swf")
+    return cached_file(ASSETS_DIR + "/swf", "20131010_magicParticles.swf")
 
 @app.route("/default01.static.socialpointgames.com/static/socialempires/swf/05122012_dynamic.swf")
 def similar_05122012_dynamic():
-    return send_from_directory(ASSETS_DIR + "/swf", "120608_dynamic.swf")
+    return cached_file(ASSETS_DIR + "/swf", "120608_dynamic.swf")
 
 @app.route("/default01.static.socialpointgames.com/static/socialempires/<path:path>")
 def static_assets_loader(path):
@@ -149,27 +153,38 @@ def static_assets_loader(path):
     if asset is None or cached is None:
         abort(404)
     if os.path.isfile(asset):
-        return send_from_directory(ASSETS_DIR, path)
-    if not os.path.isfile(cached):
-        os.makedirs(os.path.dirname(cached), exist_ok=True)
-        url = 'https://static.socialpointgames.com/static/socialempires/assets/' + urllib.parse.quote(path, safe='/')
-        # Temporary files avoid serving partially downloaded assets to another worker.
-        import tempfile
-        temporary = None
-        try:
-            with urllib.request.urlopen(url, timeout=15) as source:
-                with tempfile.NamedTemporaryFile(dir=os.path.dirname(cached), delete=False) as target:
-                    temporary = target.name
-                    shutil.copyfileobj(source, target)
-            os.replace(temporary, cached)
-        except urllib.error.HTTPError:
+        return cached_file(ASSETS_DIR, path)
+    if recently_missing(path):
+        abort(404)
+    with asset_lock(path):
+        if recently_missing(path):
             abort(404)
-        except (urllib.error.URLError, TimeoutError):
-            abort(502)
-        finally:
-            if temporary is not None and os.path.exists(temporary):
-                os.unlink(temporary)
-    return send_from_directory(cache_dir, path)
+        if not os.path.isfile(cached):
+            os.makedirs(os.path.dirname(cached), exist_ok=True)
+            url = 'https://static.socialpointgames.com/static/socialempires/assets/' + urllib.parse.quote(path, safe='/')
+            import tempfile
+            temporary = None
+            try:
+                with urllib.request.urlopen(url, timeout=3) as source:
+                    with tempfile.NamedTemporaryFile(dir=os.path.dirname(cached), delete=False) as target:
+                        temporary = target.name
+                        shutil.copyfileobj(source, target)
+                os.replace(temporary, cached)
+            except urllib.error.HTTPError:
+                remember_missing(path)
+                abort(404)
+            except (urllib.error.URLError, TimeoutError):
+                remember_missing(path)
+                abort(502)
+            finally:
+                if temporary is not None and os.path.exists(temporary):
+                    os.unlink(temporary)
+    return cached_file(cache_dir, path)
+
+
+@app.get('/static/vendor/ruffle/0.8.0/<path:path>')
+def ruffle_runtime(path):
+    return cached_file(os.path.join(app.static_folder, 'vendor/ruffle/0.8.0'), path, max_age=31536000)
 
 ## GAME DYNAMIC
 
@@ -191,7 +206,7 @@ def get_game_config_response():
         spdebug = request.values['spdebug']
     language = request.values['language']
 
-    return localized_config(get_game_config(), language)
+    return config_response(language)
 
 @app.route("/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/get_player_info.php", methods=['POST'])
 def get_player_info_response():
