@@ -569,7 +569,7 @@ def do_command(USERID, cmd, args):
         victim_id = str(args[0])
         if victim_id not in {str(npc['playerInfo']['pid']) for npc in public_neighbors()}:
             raise ValueError('only bundled opponents are supported')
-        save['privateState']['activeAttack'] = {'victim_id': victim_id, 'map': int(save['playerInfo']['default_map']), 'time': timestamp_now()}
+        save['privateState']['activeAttack'] = {'victim_id': victim_id, 'map': int(save['playerInfo']['default_map']), 'time': timestamp_now(), 'status': 'running'}
 
     elif cmd == Constant.CMD_END_ATTACK:
         result = json.loads(args[0])

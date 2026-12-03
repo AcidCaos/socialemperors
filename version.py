@@ -7,9 +7,11 @@ version_code = "0.04a"
 
 def migrate_loaded_save(save: dict) -> bool:
 
+    changed = _normalize_runtime_state(save)
+
     # discard current version saves
     if save.get("version") == version_code:
-        return False
+        return changed
     
     # fix 0.01a saves
     if "version" not in save or save["version"] is None:
@@ -69,3 +71,39 @@ def migrate_loaded_save(save: dict) -> bool:
     #    print("   > migrated to 0.05a")
 
     return True
+
+
+def _normalize_runtime_state(save):
+    """Repair loose Flash values on every load, including current-version saves."""
+    changed = False
+    for town in save.get('maps', []):
+        items = town.get('items', [])
+        for item in items:
+            if not isinstance(item, list) or len(item) < 3:
+                continue
+            for index in (0, 1, 2):
+                try:
+                    value = int(item[index])
+                except (TypeError, ValueError):
+                    continue
+                if item[index] != value:
+                    item[index] = value
+                    changed = True
+            if len(item) > 6 and isinstance(item[6], list):
+                normalized = []
+                for unit in item[6]:
+                    try:
+                        normalized.append(int(unit))
+                    except (TypeError, ValueError):
+                        normalized.append(unit)
+                if normalized != item[6]:
+                    item[6] = normalized
+                    changed = True
+    private = save.setdefault('privateState', {})
+    active = private.get('activeAttack')
+    if isinstance(active, dict) and active.get('status') not in ('ready', 'running'):
+        # The old client had no resumable battle state. Leaving this marker
+        # active makes every reload replay the same opening battle.
+        private['activeAttack'] = None
+        changed = True
+    return changed
