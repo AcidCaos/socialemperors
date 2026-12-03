@@ -43,3 +43,28 @@ No guardes las contraseñas ni `DATABASE_URL` en GitHub. Configúralas en Azure 
 ## Base de datos en Brasil
 
 El servidor PostgreSQL se crea dentro de Azure en `brazilsouth`. El plan `Standard_B1ms` es de pago según consumo; comprueba el precio y las cuotas de tu suscripción antes de crearlo. La contraseña de PostgreSQL debe estar URL-encodeada si contiene caracteres especiales.
+
+## Publicar en Azure todas las mejoras de GitHub (PowerShell)
+
+Ejecuta esto desde una copia local del repositorio. La etiqueta basada en el commit evita que Azure conserve una imagen anterior en caché:
+
+```powershell
+git fetch origin main
+git checkout main
+git pull --ff-only origin main
+$Commit = (git rev-parse --short HEAD).Trim()
+$AcrUser = az acr credential show --name NOMBRE_ACR --query username --output tsv
+$AcrPassword = az acr credential show --name NOMBRE_ACR --query "passwords[0].value" --output tsv
+
+az acr build --registry NOMBRE_ACR --image "socialempires:$Commit" .
+az webapp config container set `
+  --resource-group NOMBRE_GRUPO `
+  --name NOMBRE_APP `
+  --docker-custom-image-name "NOMBRE_ACR.azurecr.io/socialempires:$Commit" `
+  --docker-registry-server-url "https://NOMBRE_ACR.azurecr.io" `
+  --docker-registry-server-user $AcrUser `
+  --docker-registry-server-password $AcrPassword
+az webapp restart --resource-group NOMBRE_GRUPO --name NOMBRE_APP
+```
+
+Después comprueba `/healthz`; debe responder `{"status":"ok","database":"ok"}`. Las variables de App Settings (`DATABASE_URL`, `SECRET_KEY` y credenciales del administrador) permanecen intactas al actualizar la imagen.
