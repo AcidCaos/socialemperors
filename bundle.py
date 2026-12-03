@@ -18,4 +18,4 @@ CONFIG_PATCH_DIR = os.path.join(CONFIG_DIR, "patch")
 BASE_DIR = "."
 
 MODS_DIR = os.path.join(BASE_DIR, "mods")
-SAVES_DIR = os.path.join(BASE_DIR, "saves")
+SAVES_DIR = os.environ.get("SAVES_DIR", os.path.join(BASE_DIR, "saves"))

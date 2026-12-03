@@ -1,7 +1,9 @@
 print (" [+] Loading basics...")
 import os
 import json
-import urllib
+import urllib.request
+import urllib.error
+import secrets
 if os.name == 'nt':
     os.system("color")
     os.system("title Social Empires Server")
@@ -27,10 +29,21 @@ from constants import Constant
 from quests import get_quest_map
 from bundle import ASSETS_DIR, STUB_DIR, TEMPLATES_DIR, BASE_DIR
 
-host = '127.0.0.1'
-port = 5050
+host = os.environ.get('HOST', '127.0.0.1')
+port = int(os.environ.get('PORT', '5050'))
 
 app = Flask(__name__, template_folder=TEMPLATES_DIR)
+app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
+
+@app.context_processor
+def public_urls():
+    # Render supplies its public HTTPS URL; local runs use the request origin.
+    return {"SERVER_URL": os.environ.get("RENDER_EXTERNAL_URL", request.url_root).rstrip("/")}
+
+@app.get("/healthz")
+def healthz():
+    return {"status": "ok"}
+
 
 print (" [+] Configuring server routes...")
 
@@ -150,11 +163,11 @@ def static_assets_loader(path):
                 return ("", 404)
 
             print(f"====== DOWNLOADED ASSET: {URL}")
-            return send_from_directory("{BASE_DIR}/download_assets/assets", path)
+            return send_from_directory(f"{BASE_DIR}/download_assets/assets", path)
         else:
             # Use downloaded CDN asset
             print(f"====== USING EXTERNAL: download_assets/assets/{path}")
-            return send_from_directory("{BASE_DIR}/download_assets/assets", path)
+            return send_from_directory(f"{BASE_DIR}/download_assets/assets", path)
     else:
         # Use provided asset
         return send_from_directory(ASSETS_DIR, path)
@@ -303,5 +316,4 @@ def get_continent_ranking_response():
 print (" [+] Running server...")
 
 if __name__ == '__main__':
-    app.secret_key = 'SECRET_KEY'
     app.run(host=host, port=port, debug=False)

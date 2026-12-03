@@ -47,7 +47,7 @@ def load_saved_villages():
     if not os.path.exists(SAVES_DIR):
         try:
             print(f"Creating '{SAVES_DIR}' folder...")
-            os.mkdir(SAVES_DIR)
+            os.makedirs(SAVES_DIR, exist_ok=True)
         except:
             print(f"Could not create '{SAVES_DIR}' folder.")
             exit(1)
