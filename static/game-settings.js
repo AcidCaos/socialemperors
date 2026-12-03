@@ -18,6 +18,25 @@ class GameSettingsController {
             const delta = event.deltaY < 0 ? 1 : -1;
             this.native('zoomMap', {delta});
         }, {passive: false});
+        let pinchDistance = 0;
+        const frame = document.getElementById('game-frame');
+        frame.addEventListener('touchstart', event => {
+            if (event.touches.length === 2) {
+                pinchDistance = Math.hypot(event.touches[0].clientX - event.touches[1].clientX,
+                    event.touches[0].clientY - event.touches[1].clientY);
+            }
+        }, {passive: true});
+        frame.addEventListener('touchmove', event => {
+            if (event.touches.length !== 2 || !pinchDistance) return;
+            const next = Math.hypot(event.touches[0].clientX - event.touches[1].clientX,
+                event.touches[0].clientY - event.touches[1].clientY);
+            if (Math.abs(next - pinchDistance) > 24) {
+                event.preventDefault();
+                this.native('zoomMap', {delta: next > pinchDistance ? 1 : -1});
+                pinchDistance = next;
+            }
+        }, {passive: false});
+        frame.addEventListener('touchend', () => { pinchDistance = 0; }, {passive: true});
         this.dialog.addEventListener('close', () => this.native('resumeTutorialInput'));
         this.dialog.addEventListener('click', event => {
             const box = this.dialog.getBoundingClientRect();
