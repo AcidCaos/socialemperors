@@ -87,6 +87,9 @@ def setup(app):
                 username = request.form.get('username', '').strip().lower()
                 email_input = request.form.get('email', '').strip()
                 email = normalize_email(email_input) if email_input else None
+                requested_admin = request.form.get('role') == 'admin'
+                if target_id == account['user_id'] and not requested_admin:
+                    abort(400, description='La cuenta administradora actual debe conservar el rol Administrador.')
                 password = request.form.get('password', '')
                 is_admin = request.form.get('role') == 'admin'
                 if not re.fullmatch(r'[a-z0-9_]{3,32}', username):
@@ -179,12 +182,12 @@ def setup(app):
                     abort(409, description='Ese correo ya está asociado a otra cuenta.')
                 if username == owner_username() and target_id != account['user_id']:
                     abort(409, description='Ese nombre está reservado para el administrador principal.')
-                database.execute(conn, 'UPDATE accounts SET username=%s,email=%s,session_version=session_version+1 WHERE user_id=%s', (username, email, target_id))
+                database.execute(conn, 'UPDATE accounts SET username=%s,email=%s,is_admin=%s,session_version=session_version+1 WHERE user_id=%s', (username, email, int(requested_admin), target_id))
                 database.record_event(conn, target_id, 'admin_action', 'account_profile_updated by ' + account['username'])
                 if target_id == account['user_id']:
                     session['session_version'] = database.account_by_id(target_id)['session_version']
                     g.current_account = database.account_by_id(target_id)
-                flash('Usuario y correo actualizados. Las sesiones anteriores fueron cerradas.', 'success')
+                flash('Usuario, correo y tipo de cuenta actualizados. Las sesiones anteriores fueron cerradas.', 'success')
                 return redirect('/admin')
             elif action == 'unlock-supreme-dragon':
                 if not is_primary_admin(account):
