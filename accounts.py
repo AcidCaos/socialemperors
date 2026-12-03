@@ -152,6 +152,8 @@ def setup(app):
         account = g.get('current_account')
         if not account:
             return redirect('/')
+        if account.get('is_admin') and (account.get('email') or '').strip().lower() == 'admin@admin.com':
+            return redirect('/admin')
         error, success, status = None, None, 200
         if request.method == 'POST':
             if not valid_csrf():
