@@ -31,7 +31,7 @@ def isolated_database(tmp_path, monkeypatch):
     app.config.update(TESTING=True, SESSION_COOKIE_SECURE=False)
     database.initialize()
     with database.connection() as conn:
-        for table in ('game_events', 'game_saves', 'accounts', 'auth_attempts'):
+        for table in ('command_receipts', 'save_backups', 'game_events', 'game_saves', 'accounts', 'auth_attempts'):
             conn.execute('DELETE FROM ' + table)
     yield
 
@@ -261,8 +261,10 @@ def test_admin_bootstrap_and_public_escalation_is_blocked(monkeypatch):
     bootstrap_admin()
     assert user_id(admin) == uid
     monkeypatch.setenv('ADMIN_PASSWORD', 'another-valid-password')
-    with pytest.raises(RuntimeError,match='must match'):
-        bootstrap_admin()
+    bootstrap_admin()  # Bootstrap credentials must not overwrite an established admin password.
+    from werkzeug.security import check_password_hash
+    with database.connection() as conn:
+        assert check_password_hash(conn.execute('SELECT password_hash FROM accounts WHERE is_admin=1').fetchone()[0], 'private-admin-password')
 
 
 def test_admin_cash_is_refilled_and_regular_cash_is_unchanged(monkeypatch):
@@ -558,3 +560,100 @@ def test_compiled_loader_matches_tracked_source_and_has_required_callbacks():
     body=zlib.decompress(data[8:]) if data[:3]==b'CWS' else data[8:]
     for callback in (b'applyGameSettings',b'selectTutorialVillager',b'readGameSettings',b'applyServerCash',b'flushPendingCommands'):
         assert callback in body
+
+
+def test_admin_password_reset_revokes_sessions_and_preserves_save(monkeypatch):
+    admin=provision_admin(monkeypatch);player=app.test_client();register(player,'reset_player')
+    uid=user_id(player);before=read_save(uid)
+    data={'csrf':admin_token(admin),'action':'reset-password','user_id':uid,
+          'confirm_username':'reset_player','new_password':'a-new-test-password','confirm_password':'a-new-test-password'}
+    assert admin.post('/admin',data={**data,'confirm_password':'different'}).status_code==400
+    assert admin.post('/admin',data={**data,'confirm_username':'wrong_user'}).status_code==400
+    assert admin.post('/admin',data={**data,'csrf':'wrong'}).status_code==400
+    assert admin.post('/admin',data=data).status_code==302
+    assert read_save(uid)==before
+    assert player.post(GAME_PREFIX+'command.php',data=command_form(uid),headers={'Origin':'http://localhost'}).status_code==401
+    assert player.post('/',data={'csrf':csrf(player),'username':'reset_player','password':'strong-pass-123'}).status_code==401
+    assert player.post('/',data={'csrf':csrf(player),'username':'reset_player','password':'a-new-test-password'}).status_code==302
+    assert player.get('/play.html').status_code==200
+
+
+def test_admin_game_reset_backs_up_and_stale_tab_cannot_write(monkeypatch):
+    admin=provision_admin(monkeypatch);uid=user_id(admin)
+    with database.connection() as conn:
+        old=read_save(uid);old['maps'][0]['level']=21;old['playerInfo']['completed_tutorial']=1
+        database.execute(conn,'UPDATE game_saves SET payload=%s WHERE user_id=%s',(json.dumps(old),uid))
+    data={'csrf':admin_token(admin),'action':'reset-game','user_id':uid,'confirm_username':'pedronarvaez'}
+    assert admin.post('/admin',data={**data,'confirm_username':'another'}).status_code==400
+    assert read_save(uid)==old
+    assert admin.post('/admin',data=data).status_code==302
+    fresh=read_save(uid)
+    assert fresh['maps'][0]['level']==1 and fresh['playerInfo']['completed_tutorial']==0
+    assert fresh['playerInfo'].get('tutorial_step',0)==0 and fresh['playerInfo']['cash']==1_000_000
+    with database.connection() as conn:
+        assert json.loads(conn.execute('SELECT payload FROM save_backups').fetchone()[0])==old
+    assert admin.get('/admin').status_code==200  # Keep the actor's own admin session.
+    form=command_form(uid)
+    assert admin.post(GAME_PREFIX+'command.php',data=form,headers={'Origin':'http://localhost','X-Game-Generation':'0'}).status_code==409
+    assert read_save(uid)==fresh
+    assert admin.post(GAME_PREFIX+'command.php',data=form,headers={'Origin':'http://localhost','X-Game-Generation':'1'}).status_code==200
+    prefs=admin.get('/api/preferences').json['preferences']
+    assert not any(prefs[k] for k in ('weather','snow','dayNight'))
+
+
+def test_delegated_admin_cannot_reset_other_admin(monkeypatch):
+    root=provision_admin(monkeypatch);delegate=app.test_client();register(delegate,'delegate')
+    uid=user_id(delegate)
+    assert root.post('/admin',data={'csrf':admin_token(root),'action':'grant-admin','user_id':uid}).status_code==302
+    for action in ('reset-password','reset-game'):
+        assert delegate.post('/admin',data={'csrf':admin_token(delegate),'action':action,'user_id':user_id(root),'confirm_username':'pedronarvaez'}).status_code==403
+    player=app.test_client();register(player,'regular_reset')
+    assert player.post('/admin',data={'csrf':admin_token(root),'action':'reset-game','user_id':uid,'confirm_username':'delegate'}).status_code==403
+
+
+def test_cash_units_and_many_towers_survive_reload_and_packet_retry():
+    c=app.test_client();register(c);uid=user_id(c)
+    from constants import Constant
+    from get_game_config import get_game_config
+    tower=next(item for item in get_game_config()['items'] if str(item['subcat_functional'])=='211')
+    payload=json.loads(command_form(uid)['data'][65:])
+    payload['commands']=[{'cmd':Constant.CMD_BUY,'args':[int(tower['id']),20+i,20,0,0,0,1,'b']} for i in range(30)]
+    payload['commands'] += [{'cmd':Constant.CMD_BUY_UNIT_WITH_CASH,'args':[512,50,55,0,0]},
+        {'cmd':Constant.CMD_BUY_STORED_ITEM_CASH,'args':[0,512,1]}]
+    form=command_form(uid);form['data']='0'*64+';'+json.dumps(payload)
+    before=read_save(uid);headers={'Origin':'http://localhost','X-Game-Client':'test-distinct-tab'}
+    response=c.post(GAME_PREFIX+'command.php',data=form,headers=headers)
+    assert response.status_code==200 and not response.json['warnings']
+    after=read_save(uid)
+    assert len(after['maps'][0]['items'])==len(before['maps'][0]['items'])+31
+    assert [512,50,55] in [item[:3] for item in after['maps'][0]['items']]
+    previous_gifts=before['privateState']['gifts']
+    assert after['privateState']['gifts'][512] == (previous_gifts[512] if len(previous_gifts)>512 else 0)+1
+    payload['tries']=2;payload['ts']=123
+    form['data']='0'*64+';'+json.dumps(payload)
+    assert c.post(GAME_PREFIX+'command.php',data=form,headers=headers).status_code==200
+    assert read_save(uid)==after
+    response=c.post(GAME_PREFIX+'get_player_info.php',data=command_form(uid),headers={'Origin':'http://localhost'})
+    assert response.status_code==200 and response.json['map']['items']==after['maps'][0]['items']
+
+
+def test_old_visual_preferences_retired_and_can_be_enabled_again():
+    c=app.test_client();register(c);uid=user_id(c)
+    with database.connection() as conn:
+        database.execute(conn,'UPDATE accounts SET preferences=%s,visual_revision=0 WHERE user_id=%s',(json.dumps({'weather':True,'snow':True,'dayNight':True,'volume':35}),uid))
+    prefs=c.get('/api/preferences').json['preferences']
+    assert not prefs['weather'] and not prefs['snow'] and not prefs['dayNight'] and prefs['volume']==35
+    with c.session_transaction() as s: token=s['csrf']
+    assert c.post('/api/preferences',json={'snow':True},headers={'X-CSRF-Token':token}).status_code==200
+    assert c.get('/api/preferences').json['preferences']['snow'] is True
+
+
+def test_owner_password_change_survives_bootstrap(monkeypatch):
+    from administration import bootstrap_admin
+    admin=provision_admin(monkeypatch);uid=user_id(admin)
+    assert admin.post('/admin',data={'csrf':admin_token(admin),'action':'reset-password','user_id':uid,
+        'confirm_username':'PedroNarvaez','new_password':'changed-owner-password','confirm_password':'changed-owner-password'}).status_code==302
+    assert admin.get('/admin').status_code==200
+    bootstrap_admin()  # ADMIN_PASSWORD still contains the old provisioning password.
+    another=app.test_client()
+    assert another.post('/',data={'csrf':csrf(another),'username':'PedroNarvaez','password':'changed-owner-password'}).status_code==302

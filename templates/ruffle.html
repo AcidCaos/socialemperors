@@ -65,7 +65,7 @@
                 document.getElementById("ruffle").appendChild(player);
                 window.gameSync = new GameSyncController(player, {
                     userId: {{ save_info.userid | tojson }}, csrf: {{ csrf_token() | tojson }},
-                    testCash: {{ (current_account.test_cash != 0) | tojson }},
+                    generation: {{ current_account.game_generation | tojson }}, testCash: {{ (current_account.test_cash != 0) | tojson }},
                     gamePrefix: '/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/'
                 });
                 window.gameSync.refreshState();

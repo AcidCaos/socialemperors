@@ -140,3 +140,26 @@ del aldeano hay una ayuda que selecciona una unidad propia existente, también
 si la población está llena, sin crear unidades. Los adornos del tutorial no
 interceptan clics. La sincronización del cash utiliza el saldo confirmado por
 el servidor y conserva la escena activa del tutorial o misión.
+
+
+## Mantenimiento de cuentas
+
+En **Administración → Usuarios → Gestionar** hay dos acciones con confirmación
+del nombre de usuario. **Cambiar contraseña** guarda un hash nuevo y revoca las
+sesiones anteriores. El administrador principal puede gestionar administradores;
+los delegados solo pueden hacer estas operaciones sobre jugadores normales.
+`ADMIN_PASSWORD` pasa a ser una credencial de aprovisionamiento: después de
+cambiar la contraseña de un administrador existente no la sobrescribe al arrancar.
+
+**Reiniciar partida** conserva la identidad, el correo, la contraseña y los permisos,
+restablece el mapa y el tutorial inicial y apaga los efectos visuales. Conserva
+hasta tres copias anteriores por usuario en `save_backups` (sin restauración desde
+el panel en esta versión). Las pestañas antiguas no pueden escribir sobre la
+partida reiniciada. Se conserva el modo de pruebas, si estaba habilitado.
+
+Las compras `buy_cash` y `buy_stored_item_cash` guardan las unidades y el inventario.
+Los paquetes repetidos por un fallo de red se deduplican por pestaña y número de
+paquete. La sincronización del cash usa el puente nativo en todos los modos y
+no vuelve a cargar el mapa. Las capas antiguas de lluvia/nieve se desactivan al
+abrir la cuenta; se pueden volver a habilitar con una intensidad reducida o
+apagar juntas con **Desactivar efectos visuales**.

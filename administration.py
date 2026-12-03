@@ -1,7 +1,9 @@
 """Server-provisioned administrators and an isolated test-cash mode."""
 import os
+import json
 import re
 import uuid
+import time
 from urllib.parse import urlencode
 
 from flask import abort, g, redirect, render_template, request, session, flash
@@ -24,7 +26,7 @@ def bootstrap_admin():
     with app.test_request_context('/'):
         existing = database.account_by_username(username)
         if existing:
-            if not check_password_hash(existing[1], password):
+            if not database.account_by_id(existing[0])['is_admin'] and not check_password_hash(existing[1], password):
                 raise RuntimeError('Admin account exists: ADMIN_PASSWORD must match its current password.')
             user_id = existing[0]
         else:
@@ -63,7 +65,45 @@ def setup(app):
                 abort(400)
             action = request.form.get('action')
             g.game_transaction = True  # Failed admin operations must roll back too.
-            if action in ('test-cash', 'test-enable', 'test-disable', 'refill'):
+            if action in ('reset-password', 'reset-game'):
+                target_id = request.form.get('user_id', '')
+                # Serialize with gameplay and other maintenance operations.
+                previous = database.load_save(target_id, lock=True)
+                target = database.account_by_id(target_id)
+                if not target or previous is None:
+                    abort(404)
+                if target['is_admin'] and account['username'] != owner_username():
+                    abort(403)
+                if request.form.get('confirm_username', '').strip().lower() != target['username']:
+                    abort(400, description='Escribe el nombre del usuario para confirmar.')
+                if action == 'reset-password':
+                    password = request.form.get('new_password', '')
+                    if not 10 <= len(password) <= 128 or password != request.form.get('confirm_password'):
+                        abort(400, description='Las contraseñas deben coincidir y tener de 10 a 128 caracteres.')
+                    database.execute(conn, 'UPDATE accounts SET password_hash=%s, session_version=session_version+1 WHERE user_id=%s',
+                                     (generate_password_hash(password, method=PASSWORD_METHOD), target_id))
+                    summary = 'password_reset'
+                else:
+                    database.execute(conn, 'INSERT INTO save_backups (id,user_id,payload) VALUES (%s,%s,%s)',
+                                     (str(time.time_ns()) + '-' + str(uuid.uuid4()), target_id, json.dumps(previous)))
+                    database.execute(conn, 'DELETE FROM save_backups WHERE user_id=%s AND id NOT IN (SELECT id FROM save_backups WHERE user_id=%s ORDER BY created_at DESC,id DESC LIMIT 3)', (target_id,target_id))
+                    new_village(user_id=target_id, name=target['username'])
+                    fresh = g.game_saves[target_id]
+                    original = int(fresh['playerInfo']['cash'])
+                    if target['test_cash']:
+                        fresh['playerInfo']['cash'] = TEST_CASH
+                    database.write_save(target_id, fresh)
+                    database.execute(conn, '''UPDATE accounts SET session_version=session_version+1,
+                        game_generation=game_generation+1, test_cash_original=%s, preferences='{}' WHERE user_id=%s''', (original,target_id))
+                    database.execute(conn, 'UPDATE game_saves SET last_command_at=NULL,last_command_size=0 WHERE user_id=%s', (target_id,))
+                    database.execute(conn, 'DELETE FROM command_receipts WHERE user_id=%s', (target_id,))
+                    summary = 'game_reset'
+                database.record_event(conn, target_id, 'admin_action', summary + ' by ' + account['username'])
+                if target_id == account['user_id']:
+                    session['session_version'] = database.account_by_id(target_id)['session_version']
+                flash('Contraseña actualizada; las sesiones anteriores se cerraron.' if action == 'reset-password' else 'Partida reiniciada desde el principio, con tutorial y efectos desactivados. Se conservó una copia de seguridad.', 'success')
+                return redirect('/admin')
+            elif action in ('test-cash', 'test-enable', 'test-disable', 'refill'):
                 target_id = request.form.get('user_id') or account['user_id']
                 target = database.account_by_id(target_id)
                 if not target:

@@ -47,3 +47,13 @@ body.admin-layout { color-scheme: light; background: #f4f7f5; color: #20342b; fo
 .admin-notice { background: #e7f4e9; color: #3f704c; padding: 14px 18px; border: 1px solid #cce6d3; border-radius: 8px; margin-bottom: 20px; }.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }#diagnostic-fallback { width: 100%; min-height: 130px; margin-top: 12px; font: 11px monospace; }#copy-result { display: block; color: #688874; font-size: 11px; margin-top: 8px; }
 @media (max-width: 1100px) { .admin-sidebar { width: 190px; }.admin-main { margin-left: 190px; padding: 25px 20px; }.admin-panels { grid-template-columns: 1fr; }.metric-grid { gap: 10px; }.metric { padding: 16px; }.admin-identity { display: none; } }
 @media (max-width: 700px) { .admin-sidebar { position: static; width: 100%; padding: 15px; }.admin-brand { display: flex; justify-content: space-between; margin: 0 0 12px; }.admin-brand img { width: 95px; }.admin-sidebar nav { display: flex; overflow-x: auto; gap: 5px; }.admin-sidebar nav a { white-space: nowrap; padding: 9px 12px; font-size: 11px; }.admin-sidebar nav span { margin-left: 5px; }.sidebar-bottom { display: none; }.admin-main { margin-left: 0; padding: 25px 14px; }.metric-grid { grid-template-columns: 1fr 1fr; }.metric strong { font-size: 27px; }.dashboard-card { padding: 19px; }.users-card { padding: 0; }.table-count { display: none; }.user-search { padding: 0 19px 19px; }.incident-list { overflow-wrap: anywhere; }.incident-list li { flex-wrap: wrap; }.incident-list time { margin-left: 40px; } }
+
+.maintenance-action { border-top: 1px solid #e3eae4; padding-top: 10px; margin-top: 10px; }
+.maintenance-action summary { cursor: pointer; color: #315c44; font-weight: 650; }
+.maintenance-action p { white-space: normal; max-width: 290px; font-size: 12px; color: #647369; }
+.maintenance-action label { display: block; font-size: 12px; margin: 10px 0; }
+.maintenance-action input { display: block; width: 100%; min-width: 180px; margin-top: 5px; }
+.maintenance-action .danger-action { background: #a83f35; color: white; }
+
+.user-menu { max-width: 280px; }
+.user-menu-body { min-width: 220px; }

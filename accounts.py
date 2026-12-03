@@ -71,7 +71,7 @@ def setup(app):
         user_id = session.get('USERID')
         if user_id:
             account = database.account_by_id(user_id)
-            if account is None or account['disabled']:
+            if account is None or account['disabled'] or session.get('session_version', 0) != account['session_version']:
                 session.clear()
                 if game_api:
                     return {'error': 'La cuenta no está disponible.'}, 401
@@ -96,6 +96,12 @@ def setup(app):
         if request.path.endswith('/command.php'):
             if lock_session(user_id) is None:
                 abort(401)
+            account = g.current_account  # Refresh after the save lock, including concurrent admin resets.
+            if session.get('session_version', 0) != account['session_version']:
+                return {'error': 'session_expired'}, 401
+            generation = request.headers.get('X-Game-Generation', '0')
+            if generation != str(account['game_generation']):
+                return {'error': 'game_reset', 'message': 'La partida fue reiniciada. Vuelve a abrir el juego.'}, 409
 
     @app.after_request
     def response_headers(response):
@@ -198,6 +204,7 @@ def account_form(registering=False):
             session.clear()
             session.permanent = True
             session['USERID'] = user_id
+            session['session_version'] = database.account_by_id(user_id)['session_version']
             session['GAMEVERSION'] = 'SocialEmpires0926bsec.swf'
             csrf_token()
             return redirect('/play.html')

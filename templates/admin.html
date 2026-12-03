@@ -70,9 +70,28 @@
                 <td><span class="status-pill {{ 'gold' if user[6] else 'neutral' }}">{{ 'Habilitado' if user[6] else 'Desactivado' }}</span></td>
                 <td><details class="user-menu"><summary>Gestionar <span aria-hidden="true">⌄</span></summary><div class="user-menu-body">
                     <form method="post"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="user_id" value="{{ user[0] }}"><input type="hidden" name="action" value="{{ 'test-disable' if user[6] else 'test-enable' }}">
-                        {% if not user[6] %}<label class="checkbox-label"><input type="checkbox" name="skip_tutorial" value="1"> Omitir tutorial</label>{% endif %}
                         <button type="submit">{{ 'Quitar pruebas' if user[6] else 'Habilitar pruebas' }}</button>
                     </form>
+                    {% if is_owner or not user[2] %}
+                    <details class="maintenance-action"><summary>Cambiar contraseña</summary>
+                        <form method="post" data-confirm="¿Cambiar la contraseña y cerrar las sesiones de esta cuenta?">
+                            <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="user_id" value="{{ user[0] }}"><input type="hidden" name="action" value="reset-password">
+                            <p>Las sesiones abiertas quedarán invalidadas. La partida se conserva.</p>
+                            <label>Confirmar usuario<input name="confirm_username" required autocomplete="off" placeholder="{{ user[1] }}"></label>
+                            <label>Nueva contraseña<input type="password" name="new_password" minlength="10" maxlength="128" autocomplete="new-password" required></label>
+                            <label>Repetir contraseña<input type="password" name="confirm_password" minlength="10" maxlength="128" autocomplete="new-password" required></label>
+                            <button type="submit">Guardar nueva contraseña</button>
+                        </form>
+                    </details>
+                    <details class="maintenance-action"><summary>Reiniciar partida</summary>
+                        <form method="post" data-confirm="¿Reiniciar esta partida? Se perderá el progreso actual y volverá a comenzar el tutorial.">
+                            <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="user_id" value="{{ user[0] }}"><input type="hidden" name="action" value="reset-game">
+                            <p>Vuelve al nivel inicial con tutorial. Conserva correo, contraseña, permisos y modo de pruebas. Guarda una copia previa y cierra las otras sesiones.</p>
+                            <label>Escribe el usuario para confirmar<input name="confirm_username" required autocomplete="off" placeholder="{{ user[1] }}"></label>
+                            <button type="submit" class="danger-action">Reiniciar desde el principio</button>
+                        </form>
+                    </details>
+                    {% endif %}
                     {% if not user[2] %}<form method="post" data-confirm="{{ '¿Desbloquear esta cuenta?' if user[3] else '¿Bloquear el acceso de esta cuenta?' }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="user_id" value="{{ user[0] }}"><input type="hidden" name="action" value="{{ 'enable' if user[3] else 'disable' }}"><button type="submit">{{ 'Desbloquear' if user[3] else 'Bloquear' }}</button></form>{% endif %}
                     {% if is_owner and user[0] != account.user_id %}<form method="post" data-confirm="{{ '¿Retirar los permisos de administración?' if user[2] else '¿Conceder acceso de administración a esta cuenta?' }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="user_id" value="{{ user[0] }}"><input type="hidden" name="action" value="{{ 'revoke-admin' if user[2] else 'grant-admin' }}"><button type="submit">{{ 'Quitar administración' if user[2] else 'Dar administración' }}</button></form>{% endif %}
                 </div></details></td>
@@ -82,7 +101,7 @@
     </section>
     <section class="dashboard-card incidents-card">
         <div class="card-heading"><div><p class="eyebrow">DIAGNÓSTICO</p><h2>Incidencias recientes del juego</h2></div></div>
-        {% if events %}<ul class="incident-list">{% for event in events %}<li><span class="incident-icon">!</span><div><strong>{{ 'Acción no implementada' if event[0]=='unsupported_command' else 'Error de sincronización' }}</strong><p>{{ event[3] or 'Cuenta no disponible' }} · <code>{{ event[1] }}</code></p></div><time data-epoch="{{ event[2] }}">{{ event[2] }}</time></li>{% endfor %}</ul>{% else %}<p class="empty-incidents">Sin incidencias registradas desde esta versión. Los errores anteriores no se registraban en este panel.</p>{% endif %}
+        {% if events %}<ul class="incident-list">{% for event in events %}<li><span class="incident-icon">!</span><div><strong>{{ 'Acción administrativa' if event[0]=='admin_action' else 'Acción no implementada' if event[0]=='unsupported_command' else 'Error de sincronización' }}</strong><p>{{ event[3] or 'Cuenta no disponible' }} · <code>{{ event[1] }}</code></p></div><time data-epoch="{{ event[2] }}">{{ event[2] }}</time></li>{% endfor %}</ul>{% else %}<p class="empty-incidents">Sin incidencias registradas desde esta versión. Los errores anteriores no se registraban en este panel.</p>{% endif %}
     </section>
     <p class="admin-footer">Social Empires · Las compras de prueba no procesan pagos reales.</p>
 </main>

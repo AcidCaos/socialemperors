@@ -33,6 +33,9 @@ class GameSettingsController {
             document.getElementById('setting-fullscreen').checked = Boolean(document.fullscreenElement);
         });
         if (!document.documentElement.requestFullscreen) document.getElementById('setting-fullscreen').disabled = true;
+        document.getElementById('disable-visuals').addEventListener('click', () => {
+            this.saveQueue = this.saveQueue.then(() => this.save({weather: false, dayNight: false, snow: false}));
+        });
         document.getElementById('tutorial-villager-help').addEventListener('click', () => this.helpVillager());
         document.getElementById('apply-language').addEventListener('click', async () => {
             this.dialog.close();
@@ -85,7 +88,7 @@ class GameSettingsController {
         this.message.textContent = 'Guardando ajustes…';
         try {
             const response = await fetch('/api/preferences', {method: 'POST', credentials: 'same-origin',
-                headers: {'Content-Type': 'application/json', 'X-CSRF-Token': this.csrf}, body: JSON.stringify({[key]: value})});
+                headers: {'Content-Type': 'application/json', 'X-CSRF-Token': this.csrf}, body: JSON.stringify(typeof key === 'object' ? key : {[key]: value})});
             if (!response.ok) throw new Error('No se pudieron guardar los ajustes. Revisa la conexión o vuelve a iniciar sesión.');
             this.preferences = (await response.json()).preferences;
             this.render();

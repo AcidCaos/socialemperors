@@ -24,15 +24,15 @@
 #apply-language { width: 100%; background: #7b9e3e; color: #fff; border: 1px solid #71802c; }
 #game-frame { position: relative; }
 .environment-layer { pointer-events: none; position: absolute; inset: 0; overflow: hidden; border-radius: inherit; z-index: 2; display: none; }
-#weather-layer { background-image: repeating-linear-gradient(108deg, transparent 0 24px, #d4edff70 25px, transparent 27px 55px); background-size: 80px 120px; opacity: .22; }
-#snow-layer { background-image: radial-gradient(circle, #fff 2px, transparent 3px), radial-gradient(circle, #fffd 1px, transparent 2px); background-size: 53px 67px, 83px 97px; background-position: 10px 0, 38px 25px; opacity: .7; }
-#night-layer { background: #071b56; mix-blend-mode: multiply; opacity: .3; }
+#weather-layer { background-image: repeating-linear-gradient(108deg, transparent 0 24px, #d4edff70 25px, transparent 27px 55px); background-size: 80px 120px; opacity: .06; }
+#snow-layer { background-image: radial-gradient(circle, #fff 1px, transparent 2px), radial-gradient(circle, #fffd 1px, transparent 2px); background-size: 157px 193px, 241px 271px; background-position: 10px 0, 38px 25px; opacity: .16; }
+#night-layer { background: #071b56; mix-blend-mode: multiply; opacity: .08; }
 .weather-enabled #weather-layer { display: block; animation: weather-fall 1s linear infinite; }
 .snow-enabled #snow-layer { display: block; animation: snow-fall 14s linear infinite; }
 .night-cycle-enabled #night-layer { display: block; animation: day-night-cycle 180s ease-in-out infinite; }
 @keyframes weather-fall { to { background-position: -35px 120px; } }
 @keyframes snow-fall { to { background-position: 65px 670px, -45px 970px; } }
-@keyframes day-night-cycle { 0%,100% { opacity: .25; } 25% { opacity: 0; } 65% { opacity: .58; } }
+@keyframes day-night-cycle { 0%,100% { opacity: .04; } 25% { opacity: 0; } 65% { opacity: .12; } }
 @media (prefers-reduced-motion: reduce) { .environment-layer, .setting-switch::after { animation: none !important; transition: none; } }
 .tutorial-help { padding: 12px 15px; border: 1px solid #d5b46b; background: #37341e; border-radius: 8px; margin-bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .tutorial-help p { margin: 0; flex: 1 1 250px; font-size: 13px; }

@@ -17,10 +17,13 @@ def preferences_for(user_id, lock=False):
     if lock and not database.postgres() and not conn.in_transaction:
         conn.execute('BEGIN IMMEDIATE')
     suffix = ' FOR UPDATE' if lock and database.postgres() else ''
-    row = database.execute(conn, 'SELECT preferences FROM accounts WHERE user_id=%s' + suffix, (user_id,)).fetchone()
+    row = database.execute(conn, 'SELECT preferences,visual_revision FROM accounts WHERE user_id=%s' + suffix, (user_id,)).fetchone()
     result = dict(DEFAULTS)
     if row:
         result.update(json.loads(row[0]))
+        if not row[1]:
+            # Retire the old dense rain/snow overlays even for existing accounts.
+            result.update(weather=False, dayNight=False, snow=False)
     return result
 
 
@@ -65,6 +68,6 @@ def setup(app):
                 elif key == 'language' and value not in ('es', 'en'):
                     abort(400)
             saved.update(data)
-            database.execute(database.request_connection(), 'UPDATE accounts SET preferences=%s WHERE user_id=%s',
+            database.execute(database.request_connection(), 'UPDATE accounts SET preferences=%s,visual_revision=1 WHERE user_id=%s',
                              (json.dumps(saved), account['user_id']))
         return {'preferences': saved}

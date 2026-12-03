@@ -84,7 +84,8 @@ def initialize():
             PRIMARY KEY (bucket, window_start)
         )''')
         # Additive migration for existing deployments; no account/save is removed.
-        columns = {'preferences': "TEXT NOT NULL DEFAULT '{}'", 'email': 'TEXT', 'is_admin': 'INTEGER NOT NULL DEFAULT 0',
+        columns = {'visual_revision': 'INTEGER NOT NULL DEFAULT 0', 'session_version': 'INTEGER NOT NULL DEFAULT 0',
+                   'game_generation': 'INTEGER NOT NULL DEFAULT 0', 'preferences': "TEXT NOT NULL DEFAULT '{}'", 'email': 'TEXT', 'is_admin': 'INTEGER NOT NULL DEFAULT 0',
                    'disabled': 'INTEGER NOT NULL DEFAULT 0',
                    'test_cash': 'INTEGER NOT NULL DEFAULT 0',
                    'test_cash_original': 'BIGINT NOT NULL DEFAULT 0'}
@@ -111,6 +112,15 @@ def initialize():
             id TEXT PRIMARY KEY, user_id TEXT NOT NULL, kind TEXT NOT NULL,
             summary TEXT NOT NULL, created_epoch BIGINT NOT NULL
         )''')
+        conn.execute('''CREATE TABLE IF NOT EXISTS save_backups (
+            id TEXT PRIMARY KEY, user_id TEXT NOT NULL, payload TEXT NOT NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )''')
+        conn.execute('''CREATE TABLE IF NOT EXISTS command_receipts (
+            id TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_epoch BIGINT NOT NULL
+        )''')
+        conn.execute('CREATE INDEX IF NOT EXISTS receipts_user_time ON command_receipts(user_id, created_epoch)')
+        conn.execute('CREATE INDEX IF NOT EXISTS backups_user_time ON save_backups(user_id, created_at)')
         conn.execute('CREATE INDEX IF NOT EXISTS game_events_user_time ON game_events(user_id, created_epoch)')
         conn.execute('CREATE UNIQUE INDEX IF NOT EXISTS accounts_email_unique ON accounts (email) WHERE email IS NOT NULL')
         conn.execute('CREATE INDEX IF NOT EXISTS auth_attempts_expiry ON auth_attempts (window_start)')
@@ -183,9 +193,9 @@ def create_account(user_id, username, password_hash, email=None):
 
 def account_by_id(user_id):
     row = execute(request_connection(), """SELECT user_id, username, is_admin,
-        disabled, test_cash, test_cash_original, email FROM accounts WHERE user_id=%s""",
+        disabled, test_cash, test_cash_original, email, session_version, game_generation FROM accounts WHERE user_id=%s""",
         (user_id,)).fetchone()
-    keys = ('user_id', 'username', 'is_admin', 'disabled', 'test_cash', 'test_cash_original', 'email')
+    keys = ('user_id', 'username', 'is_admin', 'disabled', 'test_cash', 'test_cash_original', 'email', 'session_version', 'game_generation')
     return dict(zip(keys, row)) if row else None
 
 

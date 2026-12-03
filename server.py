@@ -1,6 +1,8 @@
 print (" [+] Loading basics...")
 import os
 import json
+import hashlib
+import time
 import urllib.request
 import urllib.error
 import urllib.parse
@@ -287,12 +289,23 @@ def command_response():
            for item in data['commands']):
         abort(400)
 
+    # Ruffle retries packets when a response is lost. Apply each packet once.
+    client = request.headers.get('X-Game-Client', '')[:64]
+    receipt = None
+    if client:
+        receipt = hashlib.sha256(json.dumps([USERID, g.current_account['game_generation'], client,
+            data['first_number'], data['commands']], sort_keys=True).encode()).hexdigest()
+        if database.execute(database.request_connection(), 'SELECT id FROM command_receipts WHERE id=%s', (receipt,)).fetchone():
+            return {'result': 'success', 'state': database.save_status(USERID), 'warnings': [], 'sync_cash': False}
     try:
         command(USERID, data)
     except (KeyError, IndexError, TypeError, ValueError) as error:
         g.game_error_code = 'invalid_command_' + type(error).__name__
         return {'result': 'error', 'error': 'invalid_command',
                 'message': 'No se pudo guardar esta acción. Sincroniza la partida antes de continuar.'}, 400
+    if receipt:
+        database.execute(database.request_connection(), 'INSERT INTO command_receipts (id,user_id,created_epoch) VALUES (%s,%s,%s)', (receipt,USERID,time.time_ns()))
+        database.execute(database.request_connection(), 'DELETE FROM command_receipts WHERE user_id=%s AND id NOT IN (SELECT id FROM command_receipts WHERE user_id=%s ORDER BY created_epoch DESC,id DESC LIMIT 200)', (USERID,USERID))
     database.mark_command(USERID, len(data['commands']))
     warnings = sorted(g.get('unsupported_commands', set()))
     if warnings:

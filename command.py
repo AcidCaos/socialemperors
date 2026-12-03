@@ -63,6 +63,26 @@ def do_command(USERID, cmd, args):
             map["xp"] = map["xp"] + xp
         map["items"] += [[id, x, y, orientation, collected_at_timestamp, level]]
     
+    elif cmd == Constant.CMD_BUY_UNIT_WITH_CASH:
+        unit_id, x, y, frame, town_id = [int(value) for value in args[:5]]
+        if get_attribute_from_item_id(unit_id, 'type') != 'u':
+            raise ValueError('cash training requires a unit')
+        cost = int(get_attribute_from_item_id(unit_id, 'cost_unit_cash') or 0)
+        town = save['maps'][town_id]
+        save['playerInfo']['cash'] = max(0, save['playerInfo']['cash'] - cost)
+        town['xp'] += int(get_attribute_from_item_id(unit_id, 'xp') or 0)
+        town['items'].append([unit_id, x, y, 0, timestamp_now(), 0, [], {}])
+
+    elif cmd == Constant.CMD_BUY_STORED_ITEM_CASH:
+        town_id, unit_id, price = [int(value) for value in args[:3]]
+        if get_attribute_from_item_id(unit_id, 'type') != 'u' or price < 0:
+            raise ValueError('invalid stored unit purchase')
+        gifts = save['privateState']['gifts']
+        if len(gifts) <= unit_id:
+            gifts.extend([0] * (unit_id - len(gifts) + 1))
+        gifts[unit_id] += 1
+        save['playerInfo']['cash'] = max(0, save['playerInfo']['cash'] - price)
+
     elif cmd == Constant.CMD_COMPLETE_TUTORIAL:
         tutorial_step = int(args[0])
         if not 0 <= tutorial_step <= 45:
@@ -282,7 +302,7 @@ def do_command(USERID, cmd, args):
         items += [[item_id, x, y, orientation, collected_at_timestamp, level]]#maybe make function for adding items
         save["privateState"]["gifts"][item_id] -= 1
         if save["privateState"]["gifts"][item_id] == 0: #removes excess zeros at end if necessary
-            while(save["privateState"]["gifts"][-1] == 0):
+            while(save["privateState"]["gifts"] and save["privateState"]["gifts"][-1] == 0):
                 save["privateState"]["gifts"].pop()  
 
     elif cmd == Constant.CMD_SELL_GIFT:

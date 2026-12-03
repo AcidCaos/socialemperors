@@ -2,6 +2,7 @@
 class GameSyncController {
     constructor(player, options) {
         this.player = player;
+        this.clientId = crypto.randomUUID();
         this.options = options;
         this.ready = false;
         this.flashReady = false;
@@ -73,6 +74,12 @@ class GameSyncController {
         const url = new URL(input instanceof Request ? input.url : String(input), location.href);
         const isGame = url.origin === location.origin && url.pathname.startsWith(this.options.gamePrefix);
         const command = isGame && url.pathname.endsWith('/command.php');
+        if (command) {
+            const headers = new Headers(init?.headers || (input instanceof Request ? input.headers : undefined));
+            headers.set('X-Game-Generation', String(this.options.generation ?? 0));
+            headers.set('X-Game-Client', this.clientId);
+            init = {...init, headers};
+        }
         if (command) {
             this.pending++;
             this.setStatus('saving', 'Guardando acciones…', 'Espera la confirmación antes de cerrar la partida.');
@@ -178,7 +185,7 @@ class GameSyncController {
         this.setStatus('saving', 'Sincronizando partida…', 'Guardando acciones pendientes y actualizando el saldo dentro del juego.');
         try {
             const native = this.nativeCall('readGameSettings');
-            const preserveScene = native?.ready && (native.tutorial || native.mode !== 1);
+            const preserveScene = native?.ready;
             if (preserveScene) await this.flushWithoutReloadingScene();
             if (refill) {
                 const body = new URLSearchParams({csrf: this.options.csrf});
@@ -191,7 +198,7 @@ class GameSyncController {
                 await this.refreshState(true);
                 if (!this.lastState || !this.applyCash(this.lastState.cash)) throw new Error('No se pudo actualizar el saldo del cliente.');
                 this.failed = false;
-                this.setStatus('saved', 'Partida sincronizada', 'Acciones confirmadas y saldo actualizado sin reiniciar el tutorial ni la misión.');
+                this.setStatus('saved', 'Partida sincronizada', 'Acciones confirmadas y saldo actualizado sin recargar el mapa ni interrumpir construcciones.');
                 return true;
             }
             const completed = new Promise((resolve, reject) => {
