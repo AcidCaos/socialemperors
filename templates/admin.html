@@ -31,7 +31,7 @@
     <section class="admin-panels" id="diagnosis">
         {% if not is_owner %}<article class="dashboard-card test-account">
             <div class="card-heading"><div><p class="eyebrow">TU CUENTA</p><h2>Compras de prueba</h2></div><span class="status-pill {{ 'green' if account.test_cash else 'neutral' }}">{{ 'Activadas' if account.test_cash else 'Desactivadas' }}</span></div>
-            <p class="subtle">El modo de pruebas repone tu saldo al guardar. Ahora el juego puede volver a leerlo sin reiniciar la página.</p>
+            <p class="subtle">El cash de prueba se descuenta y se conserva al recargar. Usa «Activar pruebas» para otorgar el saldo inicial o recárgalo manualmente.</p>
             <div class="balance"><span>Cash guardado en el servidor</span><strong>{{ '{:,}'.format(status.cash).replace(',', '.') if status else '—' }} <small>CASH</small></strong></div>
             <div class="card-actions">
                 <a class="admin-button primary-action" href="/play.html">Abrir mi partida <span aria-hidden="true">↗</span></a>
