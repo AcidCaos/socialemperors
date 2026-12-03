@@ -1,0 +1,27 @@
+# Despliegue en Azure App Service
+
+La aplicación se puede ejecutar como contenedor Linux y conservar Neon como base de datos.
+
+## Crear el servicio desde Azure CLI
+
+```bash
+az login
+az group create --name socialempires-rg --location eastus
+az acr create --resource-group socialempires-rg --name socialempiresacr --sku Basic
+az acr build --registry socialempiresacr --image socialempires:latest .
+az appservice plan create --name socialempires-plan --resource-group socialempires-rg --is-linux --sku B1
+az webapp create --resource-group socialempires-rg --plan socialempires-plan \
+  --name NOMBRE_UNICO_SOCIALEMPIRES --deployment-container-image-name \
+  socialempiresacr.azurecr.io/socialempires:latest
+az webapp config appsettings set --resource-group socialempires-rg \
+  --name NOMBRE_UNICO_SOCIALEMPIRES --settings \
+  WEBSITES_PORT=8000 SECRET_KEY='CAMBIAR_POR_UN_SECRETO_LARGO' \
+  ADMIN_USERNAME='admin@admin.com' ADMIN_PASSWORD='CAMBIAR_POR_UNA_CONTRASENA' \
+  DATABASE_URL='PEGAR_LA_URL_DE_NEON'
+az webapp config container set --resource-group socialempires-rg \
+  --name NOMBRE_UNICO_SOCIALEMPIRES \
+  --docker-custom-image-name socialempiresacr.azurecr.io/socialempires:latest \
+  --docker-registry-server-url https://socialempiresacr.azurecr.io
+```
+
+No guardes las contraseñas ni `DATABASE_URL` en GitHub. Configúralas en Azure App Settings. El endpoint `/healthz` comprueba también la conexión con Neon.
