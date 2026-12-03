@@ -31,6 +31,19 @@ def valid_csrf():
     return secrets.compare_digest(session.get('csrf', ''), request.form.get('csrf') or request.headers.get('X-CSRF-Token', '')) and bool(session.get('csrf'))
 
 
+def is_primary_admin_account(account):
+    if not account or not account.get('is_admin'):
+        return False
+    email = (account.get('email') or '').strip().lower()
+    if email == 'admin@admin.com':
+        return True
+    configured = os.environ.get('ADMIN_USERNAME', '').strip().lower()
+    configured_email = os.environ.get('ADMIN_EMAIL', '').strip().lower()
+    if '@' in configured:
+        configured_email = configured_email or configured
+    return bool(configured_email) and email == configured_email
+
+
 def rate_allowed(scope, identifier, limit):
     # Persisted counters work across workers. Keyed hashes avoid storing raw IPs.
     key = hmac.new(current_app.secret_key.encode(),
@@ -77,6 +90,10 @@ def setup(app):
                     return {'error': 'La cuenta no está disponible.'}, 401
                 return redirect('/')
             g.current_account = account
+            if is_primary_admin_account(account) and (game_api or request.endpoint in ('play', 'ruffle', 'game_state', 'game_preferences')):
+                if game_api:
+                    return {'error': 'La cuenta administradora solo puede usar configuraciones.'}, 403
+                return redirect('/admin')
         if not game_api:
             return
         if not user_id:
