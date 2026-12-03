@@ -183,11 +183,11 @@ def account_by_username(username):
                    (username,)).fetchone()
 
 
-def create_account(user_id, username, password_hash, email=None):
+def create_account(user_id, username, password_hash, email=None, is_admin=False):
     row = execute(request_connection(), '''INSERT INTO accounts
-        (user_id, username, password_hash, email) VALUES (%s, %s, %s, %s)
+        (user_id, username, password_hash, email, is_admin) VALUES (%s, %s, %s, %s, %s)
         ON CONFLICT DO NOTHING RETURNING user_id''',
-        (user_id, username, password_hash, email)).fetchone()
+        (user_id, username, password_hash, email, int(is_admin))).fetchone()
     return row is not None
 
 

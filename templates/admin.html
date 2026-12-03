@@ -68,6 +68,7 @@
             <label>Usuario<input name="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_]+" autocomplete="off"></label>
             <label>Correo electrónico<input name="email" type="email" maxlength="254" autocomplete="email"></label>
             <label>Contraseña<input name="password" type="password" required minlength="10" maxlength="128" autocomplete="new-password"></label>
+            <label>Tipo de usuario<select name="role"><option value="player">Jugador</option><option value="admin">Administrador</option></select></label>
             <button type="submit" class="admin-button primary-action">Crear usuario</button>
         </form></details>
         <form method="get" class="user-search">

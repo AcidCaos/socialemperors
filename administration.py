@@ -88,6 +88,7 @@ def setup(app):
                 email_input = request.form.get('email', '').strip()
                 email = normalize_email(email_input) if email_input else None
                 password = request.form.get('password', '')
+                is_admin = request.form.get('role') == 'admin'
                 if not re.fullmatch(r'[a-z0-9_]{3,32}', username):
                     abort(400, description='El usuario debe tener entre 3 y 32 letras, números o guiones bajos.')
                 if email_input and not email:
@@ -99,11 +100,11 @@ def setup(app):
                 if email and database.execute(conn, 'SELECT user_id FROM accounts WHERE email=%s', (email,)).fetchone():
                     abort(409, description='Ese correo ya está asociado a otra cuenta.')
                 user_id = str(uuid.uuid4())
-                if not database.create_account(user_id, username, generate_password_hash(password, method=PASSWORD_METHOD), email):
+                if not database.create_account(user_id, username, generate_password_hash(password, method=PASSWORD_METHOD), email, is_admin=is_admin):
                     abort(409, description='No se pudo crear la cuenta; inténtalo nuevamente.')
                 new_village(user_id=user_id, name=username)
                 database.record_event(conn, user_id, 'admin_action', 'account_created by ' + account['username'])
-                flash('Usuario creado correctamente.', 'success')
+                flash(('Administrador' if is_admin else 'Jugador') + ' creado correctamente.', 'success')
                 return redirect('/admin#users')
             elif action == 'delete-account':
                 target_id = request.form.get('user_id', '')
