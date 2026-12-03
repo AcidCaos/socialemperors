@@ -11,7 +11,12 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 import database
 from accounts import PASSWORD_METHOD, valid_csrf
+from get_game_config import get_game_config
 from sessions import TEST_CASH, lock_session, new_village
+
+MAX_GAME_LEVEL = len(get_game_config()['levels']) - 1
+MAX_ADMIN_RESOURCE = 2_000_000_000
+ADMIN_RESOURCES = ('cash', 'coins', 'stone', 'wood', 'food')
 
 
 def bootstrap_admin():
@@ -112,6 +117,62 @@ def setup(app):
                     abort(400)
                 enabled = action in ('test-enable', 'refill') or (action == 'test-cash' and not target['test_cash'])
                 set_test_mode(target_id, enabled, request.form.get('skip_tutorial') == '1')
+            elif action in ('max-level', 'set-resources'):
+                target_id = request.form.get('user_id', '')
+                target = database.account_by_id(target_id)
+                if not target:
+                    abort(404)
+                if target['is_admin'] and target_id != account['user_id'] and account['username'] != owner_username():
+                    abort(403)
+
+                infinite = action == 'set-resources' and request.form.get('infinite') == '1'
+                amounts = {}
+                if action == 'set-resources':
+                    if infinite:
+                        amounts = {resource: MAX_ADMIN_RESOURCE for resource in ADMIN_RESOURCES}
+                    else:
+                        for resource in ADMIN_RESOURCES:
+                            value = request.form.get(resource, '').strip()
+                            if not value:
+                                continue
+                            if not re.fullmatch(r'[0-9]{1,10}', value) or int(value) > MAX_ADMIN_RESOURCE:
+                                abort(400, description=f'Cantidad inválida para {resource}.')
+                            amounts[resource] = int(value)
+                        if not amounts:
+                            abort(400, description='Indica al menos una cantidad o elige todo infinito.')
+
+                save = database.load_save(target_id, lock=True)
+                if save is None:
+                    abort(404)
+                maps = save.get('maps')
+                if not isinstance(maps, list) or not maps:
+                    abort(409, description='La partida del usuario no contiene ciudades.')
+                if action == 'max-level':
+                    max_xp = int(get_game_config()['levels'][MAX_GAME_LEVEL]['exp_required']) - 1
+                    for game_map in maps:
+                        game_map['level'] = MAX_GAME_LEVEL
+                        game_map['xp'] = max_xp
+                    summary = 'max_level'
+                else:
+                    if 'cash' in amounts:
+                        save['playerInfo']['cash'] = amounts['cash']
+                    for game_map in maps:
+                        for resource in ('coins', 'stone', 'wood', 'food'):
+                            if resource in amounts:
+                                game_map[resource] = amounts[resource]
+                    if 'cash' in amounts and target['test_cash']:
+                        database.execute(conn, 'UPDATE accounts SET test_cash=0,test_cash_original=0 WHERE user_id=%s',
+                                         (target_id,))
+                    summary = 'resources_infinite' if infinite else 'resources_set'
+                database.write_save(target_id, save)
+                database.execute(conn, 'UPDATE accounts SET game_generation=game_generation+1 WHERE user_id=%s',
+                                 (target_id,))
+                g.setdefault('game_saves', {})[target_id] = save
+                database.record_event(conn, target_id, 'admin_action', summary + ' by ' + account['username'])
+                if target_id == account['user_id']:
+                    g.current_account = database.account_by_id(target_id)
+                flash('Partida actualizada. El usuario debe recargar el juego para recibir los cambios.', 'success')
+                return redirect('/admin')
             elif action in ('grant-admin', 'revoke-admin'):
                 if account['username'] != owner_username():
                     abort(403)
@@ -153,7 +214,8 @@ def setup(app):
         own_events = [{'kind': row[0], 'code': row[1], 'time': row[2]} for row in events if row[3] == account['username']]
         return render_template('admin.html' , users=rows[:50], query=query,
                                next_url=next_url, account=account, is_owner=account["username"] == owner_username(), metrics=metrics,
-                               status=status, events=events, build=os.environ.get('RENDER_GIT_COMMIT', 'desarrollo')[:8], selected_filter=selected_filter, own_events=own_events)
+                               status=status, events=events, build=os.environ.get('RENDER_GIT_COMMIT', 'desarrollo')[:8], selected_filter=selected_filter, own_events=own_events,
+                               max_game_level=MAX_GAME_LEVEL, max_admin_resource=MAX_ADMIN_RESOURCE)
 
     @app.post('/test-cash/refill')
     def refill_test_cash():

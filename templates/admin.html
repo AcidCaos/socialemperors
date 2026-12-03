@@ -72,6 +72,23 @@
                     <form method="post"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="user_id" value="{{ user[0] }}"><input type="hidden" name="action" value="{{ 'test-disable' if user[6] else 'test-enable' }}">
                         <button type="submit">{{ 'Quitar pruebas' if user[6] else 'Habilitar pruebas' }}</button>
                     </form>
+                    <details class="maintenance-action"><summary>Nivel y recursos</summary>
+                        <form method="post" data-confirm="¿Subir todas las ciudades de esta cuenta al nivel máximo?">
+                            <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="user_id" value="{{ user[0] }}"><input type="hidden" name="action" value="max-level">
+                            <button type="submit">Habilitar nivel máximo ({{ max_game_level }})</button>
+                        </form>
+                        <form method="post" data-confirm="¿Aplicar estos cambios a la partida del usuario?">
+                            <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="user_id" value="{{ user[0] }}"><input type="hidden" name="action" value="set-resources">
+                            <p>Deja vacío lo que no quieras cambiar. Los valores se aplican a todas las ciudades. El máximo seguro es {{ '{:,}'.format(max_admin_resource).replace(',', '.') }} por recurso.</p>
+                            <label>Cash<input name="cash" type="number" min="0" max="{{ max_admin_resource }}" step="1" inputmode="numeric" placeholder="Sin cambios"></label>
+                            <label>Oro<input name="coins" type="number" min="0" max="{{ max_admin_resource }}" step="1" inputmode="numeric" placeholder="Sin cambios"></label>
+                            <label>Piedra<input name="stone" type="number" min="0" max="{{ max_admin_resource }}" step="1" inputmode="numeric" placeholder="Sin cambios"></label>
+                            <label>Madera<input name="wood" type="number" min="0" max="{{ max_admin_resource }}" step="1" inputmode="numeric" placeholder="Sin cambios"></label>
+                            <label>Comida<input name="food" type="number" min="0" max="{{ max_admin_resource }}" step="1" inputmode="numeric" placeholder="Sin cambios"></label>
+                            <button type="submit">Guardar cantidades</button>
+                            <button type="submit" name="infinite" value="1">Todo infinito</button>
+                        </form>
+                    </details>
                     {% if is_owner or not user[2] %}
                     <details class="maintenance-action"><summary>Cambiar contraseña</summary>
                         <form method="post" data-confirm="¿Cambiar la contraseña y cerrar las sesiones de esta cuenta?">
