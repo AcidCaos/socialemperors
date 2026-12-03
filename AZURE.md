@@ -13,6 +13,8 @@ az appservice plan create --name socialempires-plan --resource-group socialempir
 az webapp create --resource-group socialempires-rg --plan socialempires-plan \
   --name NOMBRE_UNICO_SOCIALEMPIRES --deployment-container-image-name \
   socialempiresacr.azurecr.io/socialempires:latest
+ACR_USER=$(az acr credential show --name socialempiresacr --query username -o tsv)
+ACR_PASS=$(az acr credential show --name socialempiresacr --query passwords[0].value -o tsv)
 az webapp config appsettings set --resource-group socialempires-rg \
   --name NOMBRE_UNICO_SOCIALEMPIRES --settings \
   WEBSITES_PORT=8000 SECRET_KEY='CAMBIAR_POR_UN_SECRETO_LARGO' \
@@ -21,7 +23,9 @@ az webapp config appsettings set --resource-group socialempires-rg \
 az webapp config container set --resource-group socialempires-rg \
   --name NOMBRE_UNICO_SOCIALEMPIRES \
   --docker-custom-image-name socialempiresacr.azurecr.io/socialempires:latest \
-  --docker-registry-server-url https://socialempiresacr.azurecr.io
+  --docker-registry-server-url https://socialempiresacr.azurecr.io \
+  --docker-registry-server-user "$ACR_USER" \
+  --docker-registry-server-password "$ACR_PASS"
 ```
 
 No guardes las contraseñas ni `DATABASE_URL` en GitHub. Configúralas en Azure App Settings. El endpoint `/healthz` comprueba también la conexión con Neon.
