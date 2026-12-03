@@ -289,6 +289,63 @@ def test_admin_cash_is_refilled_and_regular_cash_is_unchanged(monkeypatch):
     assert read_save(admin_id)['playerInfo']['cash'] == 1_000_000
 
 
+def test_admin_can_set_max_level_custom_and_infinite_resources(monkeypatch):
+    import copy
+    from administration import MAX_ADMIN_RESOURCE, MAX_GAME_LEVEL
+
+    admin = provision_admin(monkeypatch)
+    player = app.test_client()
+    register(player, 'resource_player')
+    uid = user_id(player)
+    with database.connection() as conn:
+        save = read_save(uid)
+        second_map = copy.deepcopy(save['maps'][0])
+        second_map.update(coins=12, stone=34, wood=56, food=78)
+        save['maps'].append(second_map)
+        database.execute(conn, 'UPDATE game_saves SET payload=%s WHERE user_id=%s', (json.dumps(save), uid))
+
+    token = admin_token(admin)
+    assert admin.post('/admin', data={'csrf':token,'action':'max-level','user_id':uid}).status_code == 302
+    save = read_save(uid)
+    from get_game_config import get_game_config, get_level_from_xp
+    max_xp = int(get_game_config()['levels'][MAX_GAME_LEVEL]['exp_required']) - 1
+    assert all(game_map['level'] == MAX_GAME_LEVEL and game_map['xp'] == max_xp for game_map in save['maps'])
+    assert get_level_from_xp(max_xp) == MAX_GAME_LEVEL
+    with database.connection() as conn:
+        assert database.execute(conn, 'SELECT game_generation FROM accounts WHERE user_id=%s', (uid,)).fetchone()[0] == 1
+
+    assert admin.post('/admin', data={'csrf':token,'action':'test-enable','user_id':uid}).status_code == 302
+    before = read_save(uid)
+    custom = {'csrf':token,'action':'set-resources','user_id':uid,
+              'cash':'123','coins':'456','stone':'789'}
+    assert admin.post('/admin', data=custom).status_code == 302
+    save = read_save(uid)
+    assert save['playerInfo']['cash'] == 123
+    assert all((game_map['coins'], game_map['stone']) == (456, 789) for game_map in save['maps'])
+    assert all(game_map['wood'] == before['maps'][index]['wood'] and
+               game_map['food'] == before['maps'][index]['food'] for index, game_map in enumerate(save['maps']))
+    with database.connection() as conn:
+        assert database.execute(conn, 'SELECT test_cash FROM accounts WHERE user_id=%s', (uid,)).fetchone()[0] == 0
+
+    infinite = {'csrf':token,'action':'set-resources','user_id':uid,'infinite':'1'}
+    assert admin.post('/admin', data=infinite).status_code == 302
+    save = read_save(uid)
+    assert save['playerInfo']['cash'] == MAX_ADMIN_RESOURCE
+    assert all(all(game_map[resource] == MAX_ADMIN_RESOURCE
+                   for resource in ('coins','stone','wood','food')) for game_map in save['maps'])
+    with database.connection() as conn:
+        generation = database.execute(conn, 'SELECT game_generation FROM accounts WHERE user_id=%s', (uid,)).fetchone()[0]
+    form = command_form(uid)
+    assert player.post(GAME_PREFIX+'command.php', data=form,
+                       headers={'Origin':'http://localhost','X-Game-Generation':str(generation - 1)}).status_code == 409
+
+    invalid = {'csrf':token,'action':'set-resources','user_id':uid,'cash':'2000000001'}
+    assert admin.post('/admin', data=invalid).status_code == 400
+    assert read_save(uid) == save
+    assert b'Habilitar nivel m' in admin.get('/admin').data
+    assert b'Todo infinito' in admin.get('/admin').data
+
+
 def test_admin_can_block_and_unblock_accounts(monkeypatch):
     admin = provision_admin(monkeypatch)
     normal = app.test_client()
@@ -609,6 +666,7 @@ def test_delegated_admin_cannot_reset_other_admin(monkeypatch):
     assert root.post('/admin',data={'csrf':admin_token(root),'action':'grant-admin','user_id':uid}).status_code==302
     for action in ('reset-password','reset-game'):
         assert delegate.post('/admin',data={'csrf':admin_token(delegate),'action':action,'user_id':user_id(root),'confirm_username':'pedronarvaez'}).status_code==403
+    assert delegate.post('/admin',data={'csrf':admin_token(delegate),'action':'max-level','user_id':user_id(root)}).status_code==403
     player=app.test_client();register(player,'regular_reset')
     assert player.post('/admin',data={'csrf':admin_token(root),'action':'reset-game','user_id':uid,'confirm_username':'delegate'}).status_code==403
 

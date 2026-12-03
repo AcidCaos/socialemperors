@@ -40,6 +40,11 @@ habilitar pruebas o bloquear/desbloquear jugadores. El administrador principal
 puede conceder o retirar administración a otras cuentas. Los delegados no pueden
 asignar roles ni quitar al administrador principal.
 
+En **Nivel y recursos**, un administrador puede subir todas las ciudades de una
+cuenta al nivel máximo configurado, establecer cash, oro, piedra, madera o comida,
+o fijar todos los recursos al máximo seguro de 2.000.000.000. Los campos vacíos
+no cambian ese recurso. La cuenta debe recargar el juego para recibir los cambios.
+
 **Guardado y sincronización** muestra el cash almacenado, la versión de guardado,
 la fecha y el tamaño del último lote confirmado. **Copiar diagnóstico de mi
 cuenta** copia esos datos y la versión del despliegue, sin contraseñas, cookies,
