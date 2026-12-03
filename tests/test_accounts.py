@@ -291,6 +291,15 @@ def test_owner_can_edit_user_and_email_from_admin(monkeypatch):
     assert tuple(row) == ('renamed_player', 'renamed@example.com')
 
 
+def test_owner_can_unlock_supreme_dragon_progress(monkeypatch):
+    admin = provision_admin(monkeypatch)
+    response = admin.post('/admin', data={'csrf': admin_token(admin), 'action': 'unlock-supreme-dragon'})
+    assert response.status_code == 302
+    save = read_save(user_id(admin))
+    assert save['privateState']['templeStep'] == list(range(12))
+    assert save['privateState']['timeStampTemple'] == 0
+
+
 def test_admin_cash_is_refilled_and_regular_cash_is_unchanged(monkeypatch):
     admin = provision_admin(monkeypatch)
     regular = app.test_client()

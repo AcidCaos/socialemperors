@@ -51,6 +51,7 @@
             </dl>
             <button class="admin-button" id="copy-diagnostics" type="button">Copiar diagnóstico de mi cuenta</button><span id="copy-result" role="status"></span>
             <textarea id="diagnostic-fallback" readonly hidden aria-label="Diagnóstico para copiar"></textarea>
+            {% if is_owner %}<form method="post" data-confirm="¿Habilitar el progreso completo del Dragón Supremo para esta cuenta?"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="unlock-supreme-dragon"><button class="admin-button" type="submit">Habilitar Dragón Supremo</button></form>{% endif %}
         </article>
     </section>
     <section class="dashboard-card users-card" id="users">

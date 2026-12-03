@@ -150,6 +150,21 @@ def setup(app):
                     g.current_account = database.account_by_id(target_id)
                 flash('Usuario y correo actualizados. Las sesiones anteriores fueron cerradas.', 'success')
                 return redirect('/admin')
+            elif action == 'unlock-supreme-dragon':
+                if not is_primary_admin(account):
+                    abort(403)
+                target_id = account['user_id']
+                save = database.load_save(target_id, lock=True)
+                if save is None:
+                    abort(404)
+                private = save.setdefault('privateState', {})
+                private['templeStep'] = list(range(12))
+                private['timeStampTemple'] = 0
+                database.write_save(target_id, save)
+                database.execute(conn, 'UPDATE accounts SET game_generation=game_generation+1 WHERE user_id=%s', (target_id,))
+                database.record_event(conn, target_id, 'admin_action', 'supreme_dragon_unlocked by ' + account['username'])
+                flash('Progreso del Dragón Supremo habilitado. Abre el templo y reclama el dragón.', 'success')
+                return redirect('/admin')
             elif action in ('test-cash', 'test-enable', 'test-disable', 'refill'):
                 target_id = request.form.get('user_id') or account['user_id']
                 target = database.account_by_id(target_id)
