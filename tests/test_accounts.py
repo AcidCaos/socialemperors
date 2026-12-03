@@ -545,7 +545,7 @@ def test_spanish_tutorial_and_settings_loader_are_served():
     html=c.get('/play.html').get_data(as_text=True)
     assert 'SELoaderSettings.swf' in html and 'forceScale: true' in html
     assert '/static/vendor/ruffle/0.8.0/ruffle.js' in html and 'unpkg.com' not in html
-    assert 'backgroundExecutionMode: "none"' in html
+    assert 'backgroundExecutionMode: "mainThread"' in html
     assert 'settings-dialog' in html and 'No incluida en este cliente' in html
     assert c.get('/static/game-settings.js').status_code==200
     assert c.get('/default01.static.socialpointgames.com/static/socialempires/flash/SELoaderSettings.swf').status_code==200
@@ -560,7 +560,7 @@ def test_compiled_loader_matches_tracked_source_and_has_required_callbacks():
     data=(root/'assets/flash/SELoaderSettings.swf').read_bytes()
     assert data[:3] in (b'CWS',b'FWS')
     body=zlib.decompress(data[8:]) if data[:3]==b'CWS' else data[8:]
-    for callback in (b'applyGameSettings',b'selectTutorialVillager',b'readGameSettings',b'applyServerCash',b'flushPendingCommands'):
+    for callback in (b'applyGameSettings',b'selectTutorialVillager',b'readGameSettings',b'applyServerCash',b'flushPendingCommands',b'orderBattleArmy',b'readBattleState'):
         assert callback in body
 
 
@@ -686,6 +686,11 @@ def test_vendor_runtime_compression_and_asset_conditional_cache():
     assert response.headers['Content-Encoding']=='gzip'
     assert gzip.decompress(response.data)[:4]==b'\x00asm'
     assert 'max-age=31536000' in response.headers['Cache-Control']
+    import hashlib
+    runtime=Path(__file__).resolve().parent.parent/'static/vendor/ruffle/0.8.0'
+    manifest=json.loads((runtime/'manifest.json').read_text())
+    for name,digest in manifest['sha256'].items():
+        assert hashlib.sha256((runtime/name).read_bytes()).hexdigest()==digest
     swf='/default01.static.socialpointgames.com/static/socialempires/fx/p.miniFireball2.swf'
     asset=c.get(swf);assert asset.status_code==200
     assert c.get(swf,headers={'If-None-Match':asset.headers['ETag']}).status_code==304
@@ -703,3 +708,94 @@ def test_missing_asset_is_not_fetched_repeatedly(monkeypatch):
     assert c.get(path).status_code==404
     assert c.get(path).status_code==404
     assert len(calls)==1
+
+
+def test_world_exploration_has_loadable_opponent_and_private_account_is_not_listed():
+    c=app.test_client();register(c);uid=user_id(c)
+    other=app.test_client();register(other,'private_opponent')
+    world=c.get(GAME_PREFIX+'get_continent_ranking.php')
+    assert world.status_code==200
+    entries=world.json['continent']
+    assert all(all(key in entry for key in ('name','level','race','map','user_id','nivel','posicion')) for entry in entries)
+    assert user_id(other) not in [entry['user_id'] for entry in entries]
+    opponent=next(entry for entry in entries if entry['user_id']!=uid)
+    form={**command_form(uid),'user':opponent['user_id'],'map':opponent['map']}
+    loaded=c.post(GAME_PREFIX+'get_player_info.php',data=form,headers={'Origin':'http://localhost'})
+    assert loaded.status_code==200 and loaded.json['map']['items']
+
+
+def test_world_attack_completion_keeps_alive_units_and_awards_once():
+    from constants import Constant
+    c=app.test_client();register(c);uid=user_id(c)
+    with database.connection() as conn:
+        save=read_save(uid)
+        for x in range(3):save['maps'][0]['items'].append([512,20+x,20,0,0,0,[],{}])
+        database.execute(conn,'UPDATE game_saves SET payload=%s WHERE user_id=%s',(json.dumps(save),uid))
+    headers={'Origin':'http://localhost','X-Game-Client':'assault-test'}
+    def send(commands, number):
+        form=command_form(uid);data=json.loads(form['data'][65:]);data['commands']=commands;data['first_number']=number
+        form['data']='0'*64+';'+json.dumps(data)
+        return c.post(GAME_PREFIX+'command.php',data=form,headers=headers)
+    assert send([{'cmd':Constant.CMD_ATTACK_PLAYER,'args':['1111']}],0).status_code==200
+    before=read_save(uid);army_before=sum(item[0]==512 for item in before['maps'][0]['items'])
+    result={'victim':{'user_id':'1111'},'resources':{'g':75,'x':12},'win':1,'attacker_units':[[512,3,2,1]]}
+    commands=[{'cmd':Constant.CMD_END_ATTACK,'args':[json.dumps(result)]}]
+    response=send(commands,1)
+    assert response.status_code==200 and not response.json['warnings']
+    after=read_save(uid)
+    assert after['maps'][0]['coins']==before['maps'][0]['coins']+75
+    assert sum(item[0]==512 for item in after['maps'][0]['items'])==army_before-1
+    assert after['privateState']['attacksSent'][-1]['victim_id']=='1111'
+    assert 1 in after['maps'][0]['universAttackWin']
+    assert send(commands,1).status_code==200
+    assert read_save(uid)==after
+    assert send([{'cmd':Constant.CMD_ATTACK_PLAYER,'args':['another_private_player']}],2).status_code==400
+    assert read_save(uid)==after
+
+
+def test_attack_team_is_saved_and_rejects_units_not_owned():
+    from constants import Constant
+    c=app.test_client();register(c);uid=user_id(c)
+    with database.connection() as conn:
+        save=read_save(uid);save['maps'][0]['items'].append([512,21,21,0,0,0])
+        database.execute(conn,'UPDATE game_saves SET payload=%s WHERE user_id=%s',(json.dumps(save),uid))
+    def save_team(team):
+        form=command_form(uid);data=json.loads(form['data'][65:]);data['commands']=[{'cmd':Constant.CMD_SET_ATTACK_TEAM,'args':['quest',json.dumps(team)]}]
+        form['data']='0'*64+';'+json.dumps(data)
+        return c.post(GAME_PREFIX+'command.php',data=form,headers={'Origin':'http://localhost'})
+    assert save_team([512,0,0]).status_code==200
+    assert read_save(uid)['privateState']['teams']['quest']==[512,0,0]
+    assert save_team([999999]).status_code==400
+    assert read_save(uid)['privateState']['teams']['quest']==[512,0,0]
+
+
+def test_world_help_is_remembered_and_not_reported_as_unsupported():
+    from constants import Constant
+    c=app.test_client();register(c);uid=user_id(c)
+    form=command_form(uid);data=json.loads(form['data'][65:]);data['commands']=[{'cmd':Constant.CMD_SET_HELP_MAP,'args':['helpExplorationManager']}] * 2
+    form['data']='0'*64+';'+json.dumps(data)
+    r=c.post(GAME_PREFIX+'command.php',data=form,headers={'Origin':'http://localhost'})
+    assert r.status_code==200 and not r.json['warnings']
+    assert read_save(uid)['privateState']['helpMap'].count('helpExplorationManager')==1
+
+
+def test_legacy_npc_has_valid_defense_and_modern_map_fields():
+    c=app.test_client();register(c);uid=user_id(c)
+    form={**command_form(uid),'user':'1111','map':'0'}
+    r=c.post(GAME_PREFIX+'get_player_info.php',data=form,headers={'Origin':'http://localhost'})
+    assert r.status_code==200
+    assert r.json['privateState']['strategy'] in (7,8,9,10)
+    assert 'universAttackWin' in r.json['map'] and 'questTimes' in r.json['map']
+    from version import migrate_loaded_save,version_code
+    legacy=read_save(uid);legacy.pop('version',None)
+    assert migrate_loaded_save(legacy) and legacy['version']==version_code
+
+
+def test_invalid_defensive_strategy_cannot_break_future_battles():
+    from constants import Constant
+    c=app.test_client();register(c);uid=user_id(c)
+    form=command_form(uid);data=json.loads(form['data'][65:])
+    data['commands']=[{'cmd':Constant.CMD_SET_STRATEGY,'args':[0]}]
+    form['data']='0'*64+';'+json.dumps(data)
+    assert c.post(GAME_PREFIX+'command.php',data=form,headers={'Origin':'http://localhost'}).status_code==400
+    assert read_save(uid)['privateState']['strategy']==8

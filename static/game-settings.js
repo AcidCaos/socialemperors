@@ -33,6 +33,21 @@ class GameSettingsController {
             document.getElementById('setting-fullscreen').checked = Boolean(document.fullscreenElement);
         });
         if (!document.documentElement.requestFullscreen) document.getElementById('setting-fullscreen').disabled = true;
+        document.getElementById('battle-order').addEventListener('mousedown', event => event.preventDefault());
+        document.getElementById('battle-order').addEventListener('click', () => {
+            this.player.tabIndex = 0;
+            this.player.focus({preventScroll: true});
+            const runtime = typeof this.player.ruffle === 'function' ? this.player.ruffle() : this.player;
+            if (!document.hidden) {
+                if (typeof runtime.resume === 'function') runtime.resume();
+                else if (typeof runtime.play === 'function') runtime.play();
+            }
+            const result = this.native('orderBattleArmy');
+            document.getElementById('battle-help-status').textContent = result?.ordered > 0
+                ? `Orden de ataque enviada a ${result.ordered} unidades. Puedes seguir controlándolas con el ratón.`
+                : result?.reason === 'no_enemy' ? 'No quedan enemigos disponibles.'
+                : 'No se pudo dar la orden. Inicia la batalla y comprueba que hay unidades con una ruta libre.';
+        });
         document.getElementById('disable-visuals').addEventListener('click', () => {
             this.saveQueue = this.saveQueue.then(() => this.save({weather: false, dayNight: false, snow: false}));
         });
@@ -71,12 +86,19 @@ class GameSettingsController {
         const state = this.native('readGameSettings');
         if (!state?.ready) return;
         this.nativeState = state;
+        if (state.mapReady && window.gameSync?.flashReady && !window.gameSync.initialSaveConfirmed && Date.now() - (this.initialFlushAt || 0) > 5000) {
+            this.initialFlushAt = Date.now();
+            this.native('flushPendingCommands');
+        }
         if (window.gameSync?.ready) this.native('setBrowserReady');
         if (!this.applied || window.gameSync?.ready && !this.appliedAfterReady) {
             this.applyNative();
             this.appliedAfterReady = Boolean(window.gameSync?.ready && this.applied);
         }
         document.getElementById('tutorial-help').hidden = !(window.gameSync?.ready && state.tutorial && (state.step === 3 || state.step === 2 && state.maxPopulation > 0 && state.population >= state.maxPopulation));
+        const battle = this.native('readBattleState');
+        document.getElementById('battle-help').hidden = !battle?.active;
+        document.getElementById('battle-order').disabled = !battle?.canOrder;
         document.getElementById('apply-language').disabled = !window.gameSync?.ready;
     }
     applyNative() {

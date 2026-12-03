@@ -25,6 +25,12 @@ def load_saved_villages():
             continue
         with open(os.path.join(VILLAGES_DIR, filename)) as source:
             village = json.load(source)
+        migrate_loaded_save(village)
+        try:
+            strategy = int(village['privateState'].get('strategy', 8))
+        except (ValueError, TypeError):
+            strategy = 8
+        village['privateState']['strategy'] = strategy if strategy in (7, 8, 9, 10) else 8
         __villages[str(village['playerInfo']['pid'])] = village
 
 

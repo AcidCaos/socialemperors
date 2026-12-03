@@ -1,7 +1,7 @@
 import json
 from flask import g
 
-from sessions import session, save_session, enforce_test_cash
+from sessions import session, save_session, enforce_test_cash, public_neighbors
 from get_game_config import get_game_config, get_level_from_xp, get_name_from_item_id, get_attribute_from_mission_id, get_xp_from_level, get_attribute_from_item_id, get_item_from_subcat_functional
 from constants import Constant
 from engine import apply_cost, apply_collect, apply_collect_xp, timestamp_now
@@ -524,10 +524,85 @@ def do_command(USERID, cmd, args):
         print(f"Used {cash_used} cash to buy super offer pack!")
 
     elif cmd == Constant.CMD_SET_STRATEGY:
-        strategy_type = args[0]
+        strategy_type = int(args[0])
+        if strategy_type not in (7, 8, 9, 10):
+            raise ValueError('invalid defensive strategy')
         type_name = get_strategy_type(strategy_type)
         save["privateState"]["strategy"] = strategy_type
         print(f"Set defense strategy type to {type_name}")
+
+    elif cmd == Constant.CMD_SET_HELP_MAP:
+        help_id = str(args[0])
+        if not 1 <= len(help_id) <= 64:
+            raise ValueError('invalid help identifier')
+        seen = save['privateState'].setdefault('helpMap', [])
+        if help_id not in seen:
+            seen.append(help_id)
+        del seen[:-100]
+
+    elif cmd == Constant.CMD_RESET_ISLAND_CHANGE:
+        save['privateState']['worldChange'] = 0
+
+    elif cmd == Constant.CMD_RESET_POSITION_UNIVERSE:
+        save['maps'][int(save['playerInfo']['default_map'])]['universAttackWin'] = []
+
+    elif cmd == Constant.CMD_SET_ATTACK_TEAM:
+        from collections import Counter
+        team_name = str(args[0])
+        team = json.loads(args[1])
+        if team_name not in ('quest', 'tournament') or not isinstance(team, list) or len(team) > 100:
+            raise ValueError('invalid team')
+        available = Counter()
+        for town in save['maps']:
+            for item in town['items']:
+                if get_attribute_from_item_id(item[0], 'type') == 'u':
+                    available[int(item[0])] += 1
+                if len(item) > 6 and isinstance(item[6], list):
+                    available.update(int(unit) for unit in item[6])
+        available.update({index:int(count) for index,count in enumerate(save['privateState']['gifts']) if count})
+        selected = Counter(int(unit) for unit in team if int(unit) != 0)
+        if any(unit < 0 or count > available[unit] for unit,count in selected.items()):
+            raise ValueError('team contains unavailable units')
+        save['privateState'].setdefault('teams', {})[team_name] = [int(unit) for unit in team]
+
+    elif cmd == Constant.CMD_ATTACK_PLAYER:
+        victim_id = str(args[0])
+        if victim_id not in {str(npc['playerInfo']['pid']) for npc in public_neighbors()}:
+            raise ValueError('only bundled opponents are supported')
+        save['privateState']['activeAttack'] = {'victim_id': victim_id, 'map': int(save['playerInfo']['default_map']), 'time': timestamp_now()}
+
+    elif cmd == Constant.CMD_END_ATTACK:
+        result = json.loads(args[0])
+        active = save['privateState'].get('activeAttack')
+        if not active or str(result['victim']['user_id']) != active['victim_id']:
+            raise ValueError('no matching attack')
+        town = save['maps'][active['map']]
+        gold, xp = int(result['resources']['g']), int(result['resources']['x'])
+        if not 0 <= gold <= 2147483647 or not 0 <= xp <= 2147483647:
+            raise ValueError('invalid attack reward')
+        town['coins'] += gold
+        town['xp'] += xp
+        # The native client returns counted rows: [id, initial, killed, recovered].
+        for row in result.get('attacker_units', []):
+            unit_id, initial, killed, recovered = [int(value) for value in row[:4]]
+            if not 0 <= recovered <= killed <= initial:
+                raise ValueError('invalid surviving army')
+            losses = killed - recovered
+            for item in list(town['items']):
+                if losses and int(item[0]) == unit_id and get_attribute_from_item_id(unit_id,'type') == 'u':
+                    town['items'].remove(item)
+                    losses -= 1
+        history = save['privateState'].setdefault('attacksSent', [])
+        record = dict(result)
+        record.update(victim_id=active['victim_id'], time=timestamp_now())
+        history.append(record)
+        del history[:-30]
+        if result.get('win'):
+            position = next(index+1 for index,npc in enumerate(public_neighbors()) if str(npc['playerInfo']['pid']) == active['victim_id'])
+            conquered = town.setdefault('universAttackWin', [])
+            if position not in conquered:
+                conquered.append(position)
+        save['privateState']['activeAttack'] = None
 
     elif cmd == Constant.CMD_START_QUEST:
         quest_id = args[0]

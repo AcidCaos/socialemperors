@@ -4,7 +4,9 @@
   "source": "https://registry.npmjs.org/@ruffle-rs/ruffle/-/ruffle-0.8.0.tgz",
   "sha256": {
     "ruffle_web_bg.QDRSAAAZ.wasm": "ab23c8d226603425f4f4b620aa035c64df46dba9e8149e7e33ef54e0a25547cb",
-    "ruffle.js": "3abfdeee9373e3ad654973d31cbb255d75dfdcbf44124d5d9882f026d99bc8b7",
+    "ruffle.js": "a4334192af5729c205d6b5abc394afb28304905fcbe2c02a50e9de803a7c09f4",
     "ruffle_web-wasm_mvp_bg.UMWKJ7EM.wasm": "070f9859d2ebe421388cc437ccf950fe98c344850ba91faf340730a00e14df44"
-  }
+  },
+  "upstream_js_sha256": "3abfdeee9373e3ad654973d31cbb255d75dfdcbf44124d5d9882f026d99bc8b7",
+  "patch": "Keep the background Worker Blob URL alive until first message/error; release on termination."
 }

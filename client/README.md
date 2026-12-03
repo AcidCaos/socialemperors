@@ -1,4 +1,4 @@
-# Browser settings bridge
+# Browser game bridge
 
 `loader/SELoader.as` preserves the original loader and adds browser callbacks:
 
@@ -6,6 +6,8 @@
 - `readGameSettings`: runtime state and tutorial status for the browser UI.
 - `applyServerCash`: update the native wallet using the confirmed server balance.
 - `flushPendingCommands`: flush the native command queue without reloading maps.
+- `orderBattleArmy`: issue native AI attack orders to owned combat units in a loaded NPC assault, and center its target. It does not create units or grant victory.
+- `readBattleState`: battle readiness; detailed unit positions are opt-in for diagnostics.
 - `setBrowserReady`: acknowledge the first successful player/map load.
 - `resumeTutorialInput`: restore normal map controls after closing settings.
 - `selectTutorialVillager`: select an existing owned villager during step 3, or

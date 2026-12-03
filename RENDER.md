@@ -186,9 +186,42 @@ estaba incluido, reutilizando la animación de fuego local con el nombre de clas
 correcto. Evita cuatro fallos consecutivos al iniciar; es una sustitución visual.
 La calidad predeterminada es Media; puede reducirse a Baja en Ajustes. Las
 consultas de estado pasan a una por minuto y se suspenden en pestañas ocultas.
-Ruffle también pausa la reproducción mientras la pestaña está oculta; evita
-trabajo en segundo plano y un fallo de workers Blob observado en WebKit.
+Ruffle conserva el avance del motor al cambiar de foco. El parche reproducible
+`tools/patch_ruffle_worker.py` mantiene la URL Blob del worker hasta que carga y
+la libera al terminar; evita el fallo de acceso observado en WebKit. El bundle
+incluye aviso de modificación y los hashes original y modificado.
 Esto reduce trabajo adicional, pero el motor Flash sigue ejecutándose en Ruffle:
 no se garantiza el mismo FPS en todos los dispositivos ni la compatibilidad de
 cada función del cliente original. Render gratuito también puede tardar en
 arrancar tras suspenderse por inactividad.
+
+
+## Mundo y exploraciones
+
+El servicio de exploraciones devuelve entradas completas (nombre, nivel, raza,
+mapa e identificador), en lugar de las filas incompletas del ejemplo original.
+Incluye la cuenta actual y el oponente NPC local; no enumera partidas privadas
+de otros usuarios ni implementa PvP entre cuentas registradas.
+
+Se guardan equipos de misiones/torneo con validación de unidades disponibles.
+Los asaltos al NPC registran inicio, resultado, recursos y bajas no recuperadas.
+Los paquetes reenviados se deduplican antes de conceder recompensas. El NPC no
+se modifica globalmente al atacarlo, por lo que permanece como rival de práctica.
+En el cliente hay que confirmar el punto de entrada, cargar el mapa y pulsar
+el botón de inicio de batalla; seleccionar tropas por sí solo no inicia el combate.
+
+El botón **Ordenar ataque al ejército** aparece únicamente en un asalto al NPC.
+Se habilita después de cerrar la preparación con Start Battle. Usa `IA_Attack`
+del motor sobre unidades combatientes propias y centra el objetivo. No cambia
+estadísticas, no crea tropas ni declara victorias. El estado detallado de unidades
+solo se recorre si se solicita expresamente para diagnóstico.
+
+El primer lote pendiente se envía cuando el mapa está listo, sin esperar al
+intervalo periódico original. No se envía antes de inicializar el mapa. Esto
+habilita la sincronización y los controles del navegador tras la confirmación
+real del servidor, sin esperar al siguiente envío periódico.
+
+Los NPC antiguos se migran al cargarlos en memoria y reciben una estrategia
+defensiva válida (7–10). La ausencia de esa estrategia inicializaba la IA con
+estado cero y un temporizador nulo, provocando un error cada frame que detenía
+todo el asalto. La normalización no modifica los JSON originales del repositorio.

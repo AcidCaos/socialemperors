@@ -45,6 +45,10 @@
         <p id="tutorial-help-status">¿El tutorial no te deja seleccionar al aldeano? Esta ayuda selecciona uno existente y continúa ese paso.</p>
         <button type="button" id="tutorial-villager-help">Seleccionar aldeano y continuar</button>
     </section>
+    <section id="battle-help" class="tutorial-help" hidden aria-label="Control de batalla">
+        <p id="battle-help-status">Carga el mapa y pulsa Start Battle. Después puedes ordenar el ataque a tu ejército.</p>
+        <button type="button" id="battle-order">Ordenar ataque al ejército</button>
+    </section>
     <div id="game-frame"><div id="ruffle"></div><div class="environment-layer" id="weather-layer" aria-hidden="true"></div><div class="environment-layer" id="night-layer" aria-hidden="true"></div><div class="environment-layer" id="snow-layer" aria-hidden="true"></div></div>
     {% include 'game_settings.html' %}
     <p id="game-error" class="form-error" role="alert" hidden></p>
@@ -76,8 +80,9 @@
                     url: staticUrl + "flash/SELoaderSettings.swf?v={{ LOADER_REVISION }}&swftoload=" + encodeURIComponent(staticUrl + "flash/" + gameVersion),
                     backgroundColor: "#669C2C",
                     quality: {{ preferences.quality | tojson }},
-                    logLevel: "error",
-                    backgroundExecutionMode: "none",
+                    logLevel: "warn",
+                    backgroundExecutionMode: "mainThread",
+                    urlRewriteRules: [[/^https?:\/\/graph\.facebook\.com\/[^/?]+\/picture(?:\?.*)?$/, baseUrl + "/img/profile/1025.png"]],
                     allowScriptAccess: true,
                     autoplay: "on",
                     scale: "showAll",
