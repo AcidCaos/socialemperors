@@ -62,7 +62,15 @@ def public_urls():
 
 @app.get("/healthz")
 def healthz():
-    return {"status": "ok"}
+    # Include a lightweight Neon round-trip so Render health checks can
+    # distinguish an app process from a database outage.
+    if not database.configured():
+        return {"status": "error", "database": "not_configured"}, 503
+    try:
+        database.execute(database.request_connection(), 'SELECT 1').fetchone()
+    except Exception:
+        return {"status": "error", "database": "unavailable"}, 503
+    return {"status": "ok", "database": "ok"}
 
 
 print (" [+] Configuring server routes...")
