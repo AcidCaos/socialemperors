@@ -20,6 +20,8 @@ docker compose down
 
 No publiques `.env`: contiene secretos y está ignorado por Git.
 
+En un equipo pequeño o una instancia Azure B1 puedes añadir `LOW_RESOURCE_MODE=1` al archivo `.env`. El juego arrancará con calidad baja y sin clima, nieve ni ciclo día/noche para reducir uso de CPU y memoria.
+
 ## Publicar una imagen
 
 Después de iniciar sesión en un registro (Docker Hub, Azure Container Registry o GitHub Container Registry), etiqueta y sube la imagen:

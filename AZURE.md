@@ -27,7 +27,7 @@ ACR_USER=$(az acr credential show --name socialempiresacr --query username -o ts
 ACR_PASS=$(az acr credential show --name socialempiresacr --query passwords[0].value -o tsv)
 az webapp config appsettings set --resource-group socialempires-rg \
   --name NOMBRE_UNICO_SOCIALEMPIRES --settings \
-  WEBSITES_PORT=8000 SECRET_KEY='CAMBIAR_POR_UN_SECRETO_LARGO' \
+  WEBSITES_PORT=8000 LOW_RESOURCE_MODE=1 SECRET_KEY='CAMBIAR_POR_UN_SECRETO_LARGO' \
   ADMIN_USERNAME='admin@admin.com' ADMIN_PASSWORD='CAMBIAR_POR_UNA_CONTRASENA' \
   DATABASE_URL='postgresql://socialadmin:CONTRASENA@NOMBRE_UNICO_DB.postgres.database.azure.com:5432/socialempires?sslmode=require'
 az webapp config container set --resource-group socialempires-rg \
