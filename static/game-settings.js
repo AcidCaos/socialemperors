@@ -96,7 +96,7 @@ class GameSettingsController {
         const mobilePolling = window.matchMedia('(max-width: 700px), (pointer: coarse)').matches;
         this.timer = window.setInterval(() => {
             if (!document.hidden) this.checkNative();
-        }, mobilePolling ? 2600 : 1500);
+        }, mobilePolling ? 3500 : 2200);
     }
     native(name, ...args) {
         try {

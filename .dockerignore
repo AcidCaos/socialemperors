@@ -4,5 +4,6 @@
 __pycache__
 *.pyc
 saves
+download_assets
 tests
 requirements-dev.txt

@@ -35,6 +35,7 @@
 @keyframes snow-fall { to { background-position: 65px 670px, -45px 970px; } }
 @keyframes day-night-cycle { 0%,100% { opacity: .04; } 25% { opacity: 0; } 65% { opacity: .12; } }
 @media (prefers-reduced-motion: reduce) { .environment-layer, .setting-switch::after { animation: none !important; transition: none; } }
+@media (pointer: coarse) { .environment-layer { animation: none !important; opacity: .04; } }
 .tutorial-help { padding: 12px 15px; border: 1px solid #d5b46b; background: #37341e; border-radius: 8px; margin-bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .tutorial-help p { margin: 0; flex: 1 1 250px; font-size: 13px; }
 
