@@ -1,0 +1,12 @@
+services:
+  socialempires:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      PORT: "8000"
+      SECRET_KEY: "${SECRET_KEY:?Define SECRET_KEY en el archivo .env}"
+      DATABASE_URL: "${DATABASE_URL:?Define DATABASE_URL en el archivo .env}"
+      ADMIN_USERNAME: "${ADMIN_USERNAME:-admin@admin.com}"
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:?Define ADMIN_PASSWORD en el archivo .env}"
+    restart: unless-stopped

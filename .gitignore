@@ -1,6 +1,7 @@
 social-emperors_*.exe
 build/
 .venv/
+.env
 saves/
 .idea
 __pycache__/
