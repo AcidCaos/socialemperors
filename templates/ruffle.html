@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="/css/app.css">
     <link rel="stylesheet" href="/static/game-settings.css">
     <script src="/static/game-settings.js"></script>
+    <script src="/static/game-capture.js"></script>
     <script src="/static/game-sync.js"></script>
     <script src="/static/vendor/ruffle/0.8.0/ruffle.js"></script>
 </head>
@@ -19,6 +20,7 @@
             <p><strong>{{ save_info.name }}</strong> · Nivel {{ save_info.level }}</p>
             {% if current_account and current_account.is_admin and (current_account.email or '')|lower == 'admin@admin.com' %}<a class="button" href="/admin">Administración</a>{% endif %}
             <button type="button" id="settings-open">Ajustes</button>
+            <button type="button" id="capture-empire">Capturar imperio</button>
             <button type="button" id="fullscreen">Pantalla completa</button>
             <form method="post" action="/logout">
                 <input type="hidden" name="csrf" value="{{ csrf_token() }}">
