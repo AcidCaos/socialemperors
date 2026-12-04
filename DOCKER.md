@@ -20,7 +20,7 @@ docker compose down
 
 No publiques `.env`: contiene secretos y está ignorado por Git.
 
-En un equipo pequeño o una instancia Azure B1 puedes añadir `LOW_RESOURCE_MODE=1` al archivo `.env`. El juego arrancará con calidad baja y sin clima, nieve ni ciclo día/noche para reducir uso de CPU y memoria.
+La calidad predeterminada es Ultra. Las optimizaciones de sincronización y de efectos en dispositivos táctiles se mantienen para reducir carga sin bajar la calidad gráfica.
 
 ## Publicar una imagen
 

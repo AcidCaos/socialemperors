@@ -1,6 +1,5 @@
 """Per-account preferences and supported translations for the preserved client."""
 import json
-import os
 from pathlib import Path
 
 from flask import abort, g, request
@@ -9,7 +8,7 @@ import database
 from accounts import valid_csrf
 
 DEFAULTS = {'music': False, 'effects': True, 'volume': 65, 'weather': False,
-            'dayNight': False, 'snow': False, 'quality': 'medium', 'language': 'es'}
+            'dayNight': False, 'snow': False, 'quality': 'best', 'language': 'es'}
 TRANSLATIONS = json.loads((Path(__file__).parent / 'config' / 'locales' / 'es.json').read_text())
 
 
@@ -25,10 +24,6 @@ def preferences_for(user_id, lock=False):
         if not row[1]:
             # Retire the old dense rain/snow overlays even for existing accounts.
             result.update(weather=False, dayNight=False, snow=False)
-    # B1/low-memory deployments can opt into a safe global graphics profile.
-    # Account data remains intact; only the client presentation is reduced.
-    if os.environ.get('LOW_RESOURCE_MODE', '').strip().lower() in ('1', 'true', 'yes', 'on'):
-        result.update(quality='low', weather=False, dayNight=False, snow=False)
     return result
 
 
