@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Mi imperio · Social Empires</title>
     <link rel="icon" href="/img/icon.gif">
+    <link rel="manifest" href="/static/manifest.webmanifest">
+    <meta name="theme-color" content="#10251b">
     <link rel="stylesheet" href="/css/app.css">
     <link rel="stylesheet" href="/static/game-settings.css">
     <script src="/static/game-settings.js"></script>
@@ -13,6 +15,7 @@
     <script src="/static/vendor/ruffle/0.8.0/ruffle.js"></script>
 </head>
 <body class="game-page">
+<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js', {scope: '/'}).catch(() => {});</script>
 <main class="game-shell">
     <header class="game-header">
         <img src="/img/logo.png" alt="Social Empires">

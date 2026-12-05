@@ -141,6 +141,13 @@ def new():
 def crossdomain():
     return send_from_directory(STUB_DIR, "crossdomain.xml")
 
+@app.route("/sw.js")
+def service_worker():
+    response = send_from_directory(os.path.join(BASE_DIR, 'static'), 'sw.js')
+    response.headers['Cache-Control'] = 'no-cache'
+    response.headers['Service-Worker-Allowed'] = '/'
+    return response
+
 @app.route("/img/<path:path>")
 def images(path):
     return send_from_directory(TEMPLATES_DIR + "/img", path)
