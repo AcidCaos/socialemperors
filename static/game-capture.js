@@ -2,6 +2,7 @@
 (function () {
     function findCanvas(root) {
         if (!root) return null;
+        if (typeof HTMLCanvasElement !== 'undefined' && root instanceof HTMLCanvasElement) return root;
         const direct = root.querySelector && root.querySelector('canvas');
         if (direct) return direct;
         const nodes = root.querySelectorAll ? root.querySelectorAll('*') : [];
@@ -16,7 +17,8 @@
 
     function captureEmpire() {
         const button = document.getElementById('capture-empire');
-        const canvas = findCanvas(document.getElementById('game-frame'));
+        const canvas = findCanvas(document.getElementById('game-frame')) ||
+            findCanvas(window.socialEmpiresPlayer);
         if (!canvas || !canvas.width || !canvas.height) {
             button.textContent = 'Carga el juego primero';
             window.setTimeout(() => { button.textContent = 'Capturar imperio'; }, 2200);
@@ -26,9 +28,15 @@
             const output = document.createElement('canvas');
             output.width = canvas.width;
             output.height = canvas.height;
-            output.getContext('2d').drawImage(canvas, 0, 0);
+            const context = output.getContext('2d', {willReadFrequently: false});
+            if (!context) throw new Error('El navegador no permite crear el lienzo de captura');
+            context.drawImage(canvas, 0, 0);
             output.toBlob(blob => {
-                if (!blob) throw new Error('No se pudo generar la imagen');
+                if (!blob) {
+                    button.textContent = 'El navegador bloqueó la captura';
+                    window.setTimeout(() => { button.textContent = 'Capturar imperio'; }, 2600);
+                    return;
+                }
                 const url = URL.createObjectURL(blob);
                 const link = document.createElement('a');
                 link.href = url;
@@ -37,7 +45,7 @@
                 link.click();
                 link.remove();
                 window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-            }, 'image/png');
+            }, 'image/png', 1);
         } catch (error) {
             console.error('Empire capture failed', error);
             button.textContent = 'Captura no disponible';
