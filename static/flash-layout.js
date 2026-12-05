@@ -19,6 +19,11 @@
             document.webkitCurrentFullScreenElement || document.mozFullScreenElement || document.msFullscreenElement;
     }
 
+    function isViewportFullscreen() {
+        var element = fullscreenElement();
+        return element === viewport || Boolean(element && viewport.contains(element));
+    }
+
     function fitFrame() {
         if (!expanded) return;
         var width = viewport.clientWidth;
@@ -51,7 +56,7 @@
     }
 
     function onFullscreenChange() {
-        if (fullscreenElement() === viewport) {
+        if (isViewportFullscreen()) {
             nativeFullscreen = true;
             setExpanded(true);
             fitFrame();
@@ -62,7 +67,7 @@
     }
 
     function leaveFullscreen() {
-        if (fullscreenElement() !== viewport) {
+        if (!isViewportFullscreen()) {
             setExpanded(false);
         } else if (exitFullscreen) {
             try {

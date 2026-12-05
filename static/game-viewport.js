@@ -57,12 +57,62 @@ class GameViewport {
         return flag !== false;
     }
 
+    get gameFullscreenActive() {
+        const element = this.fullscreenElement;
+        return element === this.frame || Boolean(element && this.frame.contains(element));
+    }
+
     get expanded() {
-        return this.fallback || this.fullscreenElement === this.frame;
+        // Ruffle's in-game expand control fullscreenes the <ruffle-player>
+        // itself, while our toolbar fullscreenes #game-frame.
+        return this.fallback || this.gameFullscreenActive;
+    }
+
+    updateFullscreenExit() {
+        const target = this.fullscreenElement;
+        const shadow = target && target !== this.frame && this.frame.contains(target)
+            ? target.shadowRoot : null;
+        if (!shadow) {
+            if (this.fullscreenExitButton) this.fullscreenExitButton.remove();
+            this.fullscreenExitButton = null;
+            return;
+        }
+        if (!shadow.getElementById('social-empires-fullscreen-fit')) {
+            const style = document.createElement('style');
+            style.id = 'social-empires-fullscreen-fit';
+            style.textContent = `
+                :host(:fullscreen) #container,
+                :host(:-webkit-full-screen) #container {
+                    top: 50% !important; left: 50% !important; right: auto !important; bottom: auto !important;
+                    width: min(100vw, 126.6667vh) !important;
+                    height: min(100vh, 78.9474vw) !important;
+                    transform: translate(-50%, -50%) !important;
+                }
+                @supports (height: 100dvh) {
+                    :host(:fullscreen) #container,
+                    :host(:-webkit-full-screen) #container {
+                        width: min(100vw, 126.6667dvh) !important;
+                        height: min(100dvh, 78.9474vw) !important;
+                    }
+                }
+            `;
+            shadow.prepend(style);
+        }
+        if (this.fullscreenExitButton && this.fullscreenExitButton.getRootNode() === shadow) return;
+        if (this.fullscreenExitButton) this.fullscreenExitButton.remove();
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.id = 'game-fullscreen-exit';
+        button.textContent = 'Salir de pantalla completa';
+        button.setAttribute('aria-label', 'Salir de pantalla completa');
+        button.style.cssText = 'position:fixed;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));z-index:2147483647;min-height:44px;padding:10px 14px;border:1px solid #779457;border-radius:8px;background:#203526;color:#f0f4e9;font:600 14px system-ui,sans-serif;cursor:pointer;';
+        button.addEventListener('click', () => this.setExpanded(false));
+        shadow.appendChild(button);
+        this.fullscreenExitButton = button;
     }
 
     onFullscreenChange() {
-        if (this.fullscreenElement === this.frame) {
+        if (this.gameFullscreenActive) {
             this.nativeFullscreen = true;
             this.fallback = false;
         } else if (this.nativeFullscreen) {
@@ -93,14 +143,14 @@ class GameViewport {
                     if (result && typeof result.then === 'function') {
                         await result;
                     }
-                    if (this.fullscreenElement === this.frame) {
+                    if (this.gameFullscreenActive) {
                         this.nativeFullscreen = true;
                         this.fallback = false;
                     }
                 }
             } else {
                 this.fallback = false;
-                if (this.fullscreenElement === this.frame) {
+                if (this.gameFullscreenActive) {
                     this.nativeFullscreen = false;
                     const exit = document.exitFullscreen || document.webkitExitFullscreen
                         || document.webkitCancelFullScreen || document.mozCancelFullScreen || document.msExitFullscreen;
@@ -113,7 +163,7 @@ class GameViewport {
         } catch (error) {
             // Fullscreen can be denied by the browser or an embedding page.
             // A fixed game viewport still lets the player use the space.
-            if (expand && this.fullscreenElement !== this.frame) this.fallback = true;
+            if (expand && !this.gameFullscreenActive) this.fallback = true;
             else console.warn('Could not change game fullscreen', error);
         } finally {
             this.button.disabled = false;
@@ -149,6 +199,7 @@ class GameViewport {
 
     update() {
         const isExpanded = this.expanded;
+        this.updateFullscreenExit();
         this.frame.classList.toggle('is-expanded', isExpanded);
         document.documentElement.classList.toggle('game-expanded', isExpanded);
         document.body.classList.toggle('game-expanded', isExpanded);

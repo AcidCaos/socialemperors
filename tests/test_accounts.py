@@ -834,6 +834,30 @@ def test_config_compression_reuses_encoding_without_changing_payload():
     assert 'Content-Encoding' not in refused.headers
 
 
+def test_large_player_save_is_gzipped_for_faster_game_load():
+    import gzip
+
+    c = app.test_client()
+    register(c)
+    uid = user_id(c)
+    with database.connection() as conn:
+        row = database.execute(conn, 'SELECT payload FROM game_saves WHERE user_id=%s', (uid,)).fetchone()
+        payload = json.loads(row[0])
+        payload['maps'][0]['items'].extend([[19, i % 100, i // 100, 0, 0, 0] for i in range(3000)])
+        database.execute(conn, 'UPDATE game_saves SET payload=%s WHERE user_id=%s',
+                         (json.dumps(payload), uid))
+
+    form = {'USERID': uid, 'user_key': 'local', 'language': 'en', 'client_id': 'compression-test'}
+    path = GAME_PREFIX + 'get_player_info.php'
+    headers = {'Origin': 'http://localhost'}
+    plain = c.post(path, data=form, headers=headers)
+    compressed = c.post(path, data=form, headers={**headers, 'Accept-Encoding': 'gzip'})
+    assert plain.status_code == compressed.status_code == 200
+    assert compressed.headers['Content-Encoding'] == 'gzip'
+    assert gzip.decompress(compressed.data) == plain.data
+    assert len(compressed.data) < len(plain.data) // 5
+
+
 def test_vendor_runtime_compression_and_asset_conditional_cache():
     import gzip
     subprocess.run([sys.executable,'tools/prepare_web_assets.py'],check=True)

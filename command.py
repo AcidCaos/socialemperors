@@ -1,10 +1,22 @@
+import builtins
 import json
+import os
 from flask import g
 
 from sessions import session, save_session, enforce_test_cash, public_neighbors
 from get_game_config import get_game_config, get_level_from_xp, get_name_from_item_id, get_attribute_from_mission_id, get_xp_from_level, get_attribute_from_item_id, get_item_from_subcat_functional
 from constants import Constant
 from engine import apply_cost, apply_collect, apply_collect_xp, timestamp_now
+
+
+def _command_log(*args, **kwargs):
+    """Keep per-action stdout logging opt-in to avoid filling small host logs."""
+    if os.environ.get('SOCIAL_EMPIRES_COMMAND_LOG', '').lower() in ('1', 'true', 'yes'):
+        builtins.print(*args, **kwargs)
+
+
+# Existing handlers use print for diagnostics; route those traces through the opt-in gate.
+print = _command_log
 
 def get_strategy_type(id):
     if id == 8:

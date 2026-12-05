@@ -11,7 +11,7 @@ import secrets
 import shutil
 import re
 import database
-from web_delivery import cached_file, config_response, asset_lock, recently_missing, remember_missing
+from web_delivery import cached_file, config_response, compress_json_response, asset_lock, recently_missing, remember_missing
 if os.name == 'nt':
     os.system("color")
     os.system("title Social Empires Server")
@@ -28,7 +28,7 @@ from sessions import load_saved_villages, all_saves_userid, save_info, fb_friend
 load_saved_villages()
 
 print (" [+] Loading server...")
-from flask import Flask, render_template, send_from_directory, request, redirect, session, abort, g
+from flask import Flask, render_template, send_from_directory, request, redirect, session, abort, g, jsonify
 from werkzeug.utils import safe_join
 from command import command
 from engine import timestamp_now
@@ -267,7 +267,7 @@ def get_player_info_response():
     if user is None or user == USERID:
         if map >= len(player_session(USERID)["maps"]):
             abort(404)
-        return (get_player_info(USERID, map), 200)
+        return compress_json_response(jsonify(get_player_info(USERID, map)))
     # Arthur
     elif user == Constant.NEIGHBOUR_ARTHUR_GUINEVERE_1 \
     or user == Constant.NEIGHBOUR_ARTHUR_GUINEVERE_2 \

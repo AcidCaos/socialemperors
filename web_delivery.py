@@ -65,3 +65,19 @@ def config_response(language):
         response.headers['Content-Encoding'] = 'gzip'
     response.vary.add('Accept-Encoding')
     return response
+
+
+def compress_json_response(response, min_size=1024):
+    """Gzip large game-state JSON while leaving small API replies untouched."""
+    if (request.accept_encodings['gzip'] <= 0 or response.mimetype != 'application/json'
+            or response.headers.get('Content-Encoding') or response.direct_passthrough):
+        return response
+    body = response.get_data()
+    if len(body) < min_size:
+        return response
+    compressed = gzip.compress(body, compresslevel=5, mtime=0)
+    response.set_data(compressed)
+    response.headers['Content-Encoding'] = 'gzip'
+    response.headers['Content-Length'] = str(len(compressed))
+    response.vary.add('Accept-Encoding')
+    return response

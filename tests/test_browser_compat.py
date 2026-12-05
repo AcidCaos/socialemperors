@@ -22,6 +22,18 @@ def test_all_static_javascript_files_pass_node_syntax_check():
         subprocess.run(['node', '--check', str(path)], check=True)
 
 
+def test_game_command_traces_do_not_write_to_oracle_container_logs_by_default(monkeypatch, capsys):
+    import command
+
+    monkeypatch.delenv('SOCIAL_EMPIRES_COMMAND_LOG', raising=False)
+    command._command_log('routine action')
+    assert capsys.readouterr().out == ''
+
+    monkeypatch.setenv('SOCIAL_EMPIRES_COMMAND_LOG', '1')
+    command._command_log('diagnostic action')
+    assert capsys.readouterr().out == 'diagnostic action\n'
+
+
 def test_manifest_and_wasm_mime_types_with_and_without_gzip():
     client = app.test_client()
 
@@ -153,6 +165,7 @@ def test_browser_controllers_handle_legacy_and_modern_apis_in_node():
         viewportEl.clientWidth = 1000;
         viewportEl.clientHeight = 500;
         elements['game-frame'].querySelector = sel => (sel === '.game-viewport' ? viewportEl : null);
+        elements['game-frame'].contains = node => Boolean(node && node.id === 'ruffle-player');
 
         const doc = makeElement('document');
         doc.hidden = false;
@@ -203,6 +216,17 @@ def test_browser_controllers_handle_legacy_and_modern_apis_in_node():
             assert.equal(elements['game-surface'].style._props['--game-fit-height'], '499px');
             doc.dispatch('keydown', {key: 'Escape'});
             assert.equal(gv.expanded, false);
+
+            // Ruffle's in-game fullscreen action targets its player element,
+            // which is nested inside #game-frame rather than being the frame itself.
+            doc.fullscreenElement = {id: 'ruffle-player'};
+            gv.onFullscreenChange();
+            assert.equal(gv.expanded, true);
+            assert.equal(elements['game-frame'].classList.contains('is-expanded'), true);
+            doc.fullscreenElement = null;
+            gv.onFullscreenChange();
+            assert.equal(gv.expanded, false);
+            assert.equal(elements['game-frame'].classList.contains('is-expanded'), false);
 
             // 2. GameSyncController works without crypto.randomUUID (HTTP LAN origin)
             const calls = [];
