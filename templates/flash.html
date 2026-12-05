@@ -6,6 +6,11 @@
     <link rel="icon" href="/img/icon.gif"><link rel="stylesheet" href="/css/app.css">
 </head>
 <body class="game-page legacy-flash-page">
+{% set flash_root = SERVER_URL ~ '/default01.static.socialpointgames.com/static/socialempires/flash/' %}
+{% set loader_url = flash_root ~ 'SELoaderSettings.swf' %}
+{% set game_url = flash_root ~ GAMEVERSION %}
+{% set static_url = SERVER_URL ~ '/default01.static.socialpointgames.com/static/socialempires/' %}
+{% set dynamic_url = SERVER_URL ~ '/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/' %}
 <main class="game-shell">
     <header class="game-header">
         <img src="/img/logo.png" alt="Social Empires">
@@ -17,11 +22,13 @@
     <p class="legacy-flash-warning">Este modo requiere un navegador aislado con Flash Player habilitado. En navegadores modernos utiliza <a href="/play.html">Ruffle</a>.</p>
     <div id="flash-container">
         <object width="760" height="600" type="application/x-shockwave-flash"
-                data="{{ SERVER_URL }}/default01.static.socialpointgames.com/static/socialempires/flash/SELoaderSettings.swf?swftoload={{ SERVER_URL }}/default01.static.socialpointgames.com/static/socialempires/flash/{{ GAMEVERSION|urlencode }}">
-            <param name="movie" value="{{ SERVER_URL }}/default01.static.socialpointgames.com/static/socialempires/flash/SELoaderSettings.swf?swftoload={{ SERVER_URL }}/default01.static.socialpointgames.com/static/socialempires/flash/{{ GAMEVERSION|urlencode }}">
+                data="{{ loader_url }}?swftoload={{ game_url|urlencode }}">
+            <param name="movie" value="{{ loader_url }}?swftoload={{ game_url|urlencode }}">
             <param name="allowScriptAccess" value="sameDomain"><param name="wmode" value="direct"><param name="quality" value="best">
+            <param name="flashvars" value="staticUrl={{ static_url|urlencode }}&amp;dynamicUrl={{ dynamic_url|urlencode }}&amp;fb_sig_user={{ save_info.userid|urlencode }}&amp;user_key=123456789&amp;accessToken=local-account&amp;language={{ preferences.language|urlencode }}&amp;serverTime={{ serverTime|urlencode }}">
             <embed width="760" height="600" type="application/x-shockwave-flash" allowScriptAccess="sameDomain" quality="best"
-                   src="{{ SERVER_URL }}/default01.static.socialpointgames.com/static/socialempires/flash/SELoaderSettings.swf?swftoload={{ SERVER_URL }}/default01.static.socialpointgames.com/static/socialempires/flash/{{ GAMEVERSION|urlencode }}">
+                   flashvars="staticUrl={{ static_url|urlencode }}&amp;dynamicUrl={{ dynamic_url|urlencode }}&amp;fb_sig_user={{ save_info.userid|urlencode }}&amp;user_key=123456789&amp;accessToken=local-account&amp;language={{ preferences.language|urlencode }}&amp;serverTime={{ serverTime|urlencode }}"
+                   src="{{ loader_url }}?swftoload={{ game_url|urlencode }}">
         </object>
     </div>
 </main>
