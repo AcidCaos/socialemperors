@@ -14,4 +14,4 @@ services:
       - key: DATABASE_URL
         sync: false
       - key: GUNICORN_THREADS
-        value: "4"
+        value: "8"

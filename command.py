@@ -29,6 +29,17 @@ def get_strategy_type(id):
         return "Aggressive"
     return "Unknown Strategy"
 
+def find_item(items, x, y, item_id=None):
+    """Match a map item; Flash sends numbers as strings in some client versions."""
+    for item in items:
+        try:
+            if (int(item[1]) == int(x) and int(item[2]) == int(y)
+                    and (item_id is None or int(item[0]) == int(item_id))):
+                return item
+        except (TypeError, ValueError, IndexError):
+            continue
+    return None
+
 def command(USERID, data):
     timestamp = data["ts"]
     first_number = data["first_number"]
@@ -53,7 +64,7 @@ def do_command(USERID, cmd, args):
     print (" [+] COMMAND: ", cmd, "(", args, ") -> ", sep='', end='')
 
     if cmd == Constant.CMD_GAME_STATUS:
-        print(" ".join(args))
+        print(*args)
 
     elif cmd == Constant.CMD_BUY:
         id = args[0]
@@ -179,10 +190,9 @@ def do_command(USERID, cmd, args):
         reason = args[5]
         print("Remove", str(get_name_from_item_id(id)), "from", f"({x},{y}). Reason: {reason}")
         map = save["maps"][town_id]
-        for item in map["items"]:
-            if item[0] == id and item[1] == x and item[2] == y:
-                map["items"].remove(item)
-                break
+        item = find_item(map["items"], x, y, id)
+        if item is not None:
+            map["items"].remove(item)
         if not bool_dont_modify_resources:
             price_multiplier = -0.05
             if get_attribute_from_item_id(id, "cost_type") != "c":
@@ -198,11 +208,10 @@ def do_command(USERID, cmd, args):
         type = args[4]
         print("Kill", str(get_name_from_item_id(id)), "from", f"({x},{y}).")
         map = save["maps"][town_id]
-        for item in map["items"]:
-            if item[0] == id and item[1] == x and item[2] == y:
-                apply_collect_xp(map, id)
-                map["items"].remove(item)
-                break
+        item = find_item(map["items"], x, y, id)
+        if item is not None:
+            apply_collect_xp(map, id)
+            map["items"].remove(item)
     
     elif cmd == Constant.CMD_COMPLETE_MISSION:
         mission_id = args[0]
@@ -231,17 +240,15 @@ def do_command(USERID, cmd, args):
         print("Push", str(get_name_from_item_id(unit_id)), "to", f"({b_x},{b_y}).")
         map = save["maps"][town_id]
         # Unit into building
-        for item in map["items"]:
-            if item[1] == b_x and item[2] == b_y:
-                if len(item) < 7:
-                    item += [[]]
-                item[6] += [unit_id]
-                break
+        building = find_item(map["items"], b_x, b_y)
+        if building is not None:
+            if len(building) < 7:
+                building += [[]]
+            building[6] += [int(unit_id)]
         # Remove unit
-        for item in map["items"]:
-            if item[0] == unit_id and item[1] == unit_x and item[2] == unit_y:
-                map["items"].remove(item)
-                break
+        unit = find_item(map["items"], unit_x, unit_y, unit_id)
+        if unit is not None:
+            map["items"].remove(unit)
     
     elif cmd == Constant.CMD_POP_UNIT:
         b_x = args[0]
@@ -256,12 +263,9 @@ def do_command(USERID, cmd, args):
         print("Pop", str(get_name_from_item_id(unit_id)), "from", f"({b_x},{b_y}).")
         map = save["maps"][town_id]
         # Remove unit from building
-        for item in map["items"]:
-            if item[1] == b_x and item[2] == b_y:
-                if len(item) < 7:
-                    break
-                item[6].remove(unit_id)
-                break
+        building = find_item(map["items"], b_x, b_y)
+        if building is not None and len(building) >= 7:
+            building[6].remove(int(unit_id))
         if place_popped_unit:
             # Spawn unit outside
             collected_at_timestamp = timestamp_now()
@@ -321,13 +325,12 @@ def do_command(USERID, cmd, args):
         x = args[0]
         y = args[1]
         town_id = int(args[2])
-        item_id = args[3]
+        item_id = int(args[3])
         print("Store", str(get_name_from_item_id(item_id)), "from", f"({x},{y})")
         map = save["maps"][town_id]
-        for item in map["items"]:
-            if item[0] == item_id and item[1] == x and item[2] == y:
-                map["items"].remove(item)
-                break
+        item = find_item(map["items"], x, y, item_id)
+        if item is not None:
+            map["items"].remove(item)
         length = len(save["privateState"]["gifts"])
         if length <= item_id:
             for i in range(item_id - length + 1):
@@ -435,10 +438,9 @@ def do_command(USERID, cmd, args):
         town_id = args[3]
         print("Item at", f"({x},{y})", "changed to orientation", new_orientation)
         map = save["maps"][town_id]
-        for item in map["items"]:
-            if item[1] == x and item[2] == y:
-                item[3] = new_orientation
-                break
+        item = find_item(map["items"], x, y)
+        if item is not None:
+            item[3] = new_orientation
     
     elif cmd == Constant.CMD_MONSTER_BUY_STEP_CASH:
         price = args[0]
@@ -462,7 +464,7 @@ def do_command(USERID, cmd, args):
         pState = save["privateState"]
         pState["monsterNestActive"] = 0
         pState["stepMonsterNumber"] = 0
-        pState["MonsterNumber"] = 0
+        pState["monsterNumber"] = 0
         pState["timeStampTakeCareMonster"] = -1 # remove timer if any
 
 
@@ -534,8 +536,8 @@ def do_command(USERID, cmd, args):
         unit_id = args[0]
         x = args[1]
         y = args[2]
-        town_id = args[3]
-        bool_used_potion = len(args) > 4 and args[4] == '1'
+        town_id = int(args[3])
+        bool_used_potion = len(args) > 4 and str(args[4]) == '1'
         print("Resurrect", str(get_name_from_item_id(unit_id)), "from graveyard")
         # pay
         if bool_used_potion:
@@ -547,7 +549,7 @@ def do_command(USERID, cmd, args):
         collected_at_timestamp = timestamp_now()
         level = 0 # TODO 
         orientation = 0
-        map["items"] += [[id, x, y, orientation, collected_at_timestamp, level]]
+        save["maps"][town_id]["items"].append([int(unit_id), x, y, orientation, collected_at_timestamp, level])
 
     elif cmd == Constant.CMD_SET_STRATEGY:
         strategy_type = int(args[0])

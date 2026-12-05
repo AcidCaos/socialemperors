@@ -981,3 +981,52 @@ def test_invalid_defensive_strategy_cannot_break_future_battles():
     form['data']='0'*64+';'+json.dumps(data)
     assert c.post(GAME_PREFIX+'command.php',data=form,headers={'Origin':'http://localhost'}).status_code==400
     assert read_save(uid)['privateState']['strategy']==8
+
+
+def send_commands(client, uid, *commands):
+    form = command_form(uid)
+    payload = json.loads(form['data'][65:])
+    payload['commands'] = [{'cmd': name, 'args': args} for name, args in commands]
+    form['data'] = '0'*64 + ';' + json.dumps(payload)
+    return client.post(GAME_PREFIX+'command.php', data=form, headers={'Origin': 'http://localhost'})
+
+
+def test_resurrect_hero_saves_the_unit():
+    c = app.test_client(); register(c); uid = user_id(c)
+    response = send_commands(c, uid, ('resurrect_hero', [933, 11, 12, 0, '0']))
+    assert response.status_code == 200
+    assert any(item[:3] == [933, 11, 12] for item in read_save(uid)['maps'][0]['items'])
+
+
+def test_item_commands_accept_numbers_sent_as_text():
+    c = app.test_client(); register(c); uid = user_id(c)
+    item = read_save(uid)['maps'][0]['items'][0]
+    before = len(read_save(uid)['maps'][0]['items'])
+    response = send_commands(c, uid, ('sell', [str(item[1]), str(item[2]), str(item[0]), 0, True, 'test']))
+    assert response.status_code == 200
+    assert len(read_save(uid)['maps'][0]['items']) == before - 1
+
+
+def test_monster_nest_reset_clears_the_monster_number():
+    c = app.test_client(); register(c); uid = user_id(c)
+    assert send_commands(c, uid, ('next_monster', []), ('desactivate_monster', [])).status_code == 200
+    assert read_save(uid)['privateState']['monsterNumber'] == 0
+
+
+def test_game_status_with_numbers_does_not_block_saving():
+    c = app.test_client(); register(c); uid = user_id(c)
+    assert send_commands(c, uid, ('game_status', ['loaded', 3])).status_code == 200
+
+
+def test_level_lookup_at_maximum_experience():
+    from get_game_config import get_game_config, get_level_from_xp
+    assert get_level_from_xp(2_147_483_647) == len(get_game_config()['levels'])
+
+
+def test_admin_can_create_an_account(monkeypatch):
+    admin = provision_admin(monkeypatch)
+    response = admin.post('/admin', data={'csrf': admin_token(admin), 'action': 'create-account',
+        'username': 'nuevo', 'email': 'nuevo@example.com', 'password': 'strong-pass-123', 'role': 'player'})
+    assert response.status_code == 302
+    with database.connection() as conn:
+        assert database.execute(conn, 'SELECT is_admin FROM accounts WHERE username=%s', ('nuevo',)).fetchone()[0] == 0
