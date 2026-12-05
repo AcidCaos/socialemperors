@@ -9,10 +9,10 @@
     <meta name="theme-color" content="#10251b">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <link rel="stylesheet" href="/css/app.css">
+    <link rel="stylesheet" href="/css/app.css?v=2">
     <link rel="stylesheet" href="/static/game-settings.css">
     <script src="/static/game-settings.js"></script>
-    <script src="/static/game-capture.js"></script>
+    <script src="/static/game-capture.js?v=2"></script>
     <script src="/static/game-sync.js"></script>
     <script src="/static/vendor/ruffle/0.8.0/ruffle.js"></script>
 </head>
@@ -26,7 +26,7 @@
             <a class="button" href="/flash.html">Versión Flash</a>
             {% if current_account and current_account.is_admin and (current_account.email or '')|lower == 'admin@admin.com' %}<a class="button" href="/admin">Administración</a>{% endif %}
             <button type="button" id="settings-open">Ajustes</button>
-            <button type="button" id="capture-empire">Capturar imperio</button>
+            <button type="button" id="capture-empire" data-capture-empire>Capturar imperio</button>
             <button type="button" id="fullscreen">Pantalla completa</button>
             <form method="post" action="/logout">
                 <input type="hidden" name="csrf" value="{{ csrf_token() }}">
@@ -56,7 +56,13 @@
         <p id="battle-help-status">Carga el mapa y pulsa Start Battle. Después puedes ordenar el ataque a tu ejército.</p>
         <button type="button" id="battle-order">Ordenar ataque al ejército</button>
     </section>
-    <div id="game-frame"><div id="ruffle"></div><div class="environment-layer" id="weather-layer" aria-hidden="true"></div><div class="environment-layer" id="night-layer" aria-hidden="true"></div><div class="environment-layer" id="snow-layer" aria-hidden="true"></div></div>
+    <div id="game-frame">
+        <div id="ruffle"></div>
+        <div class="environment-layer" id="weather-layer" aria-hidden="true"></div>
+        <div class="environment-layer" id="night-layer" aria-hidden="true"></div>
+        <div class="environment-layer" id="snow-layer" aria-hidden="true"></div>
+        <button type="button" class="game-capture-overlay" data-capture-empire>Capturar imperio</button>
+    </div>
     {% include 'game_settings.html' %}
     <p id="game-error" class="form-error" role="alert" hidden></p>
     <p class="game-note">El juego se ajusta al ancho de tu pantalla. Para más espacio, gira tu dispositivo o usa pantalla completa. Algunos controles del juego original requieren ratón.</p>

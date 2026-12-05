@@ -1,5 +1,5 @@
-const SHELL = 'social-empires-shell-v1';
-const SHELL_ASSETS = ['/css/app.css', '/static/game-settings.css', '/static/game-settings.js', '/static/game-sync.js', '/static/game-capture.js'];
+const SHELL = 'social-empires-shell-v2';
+const SHELL_ASSETS = ['/css/app.css?v=2', '/static/game-settings.css', '/static/game-settings.js', '/static/game-sync.js', '/static/game-capture.js?v=2'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(SHELL).then(cache => cache.addAll(SHELL_ASSETS)));
@@ -7,8 +7,10 @@ self.addEventListener('install', event => {
 });
 
 self.addEventListener('activate', event => {
-  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key !== SHELL).map(key => caches.delete(key)))));
-  self.clients.claim();
+  event.waitUntil(caches.keys()
+    .then(keys => Promise.all(keys.filter(key => key.startsWith('social-empires-shell-') && key !== SHELL)
+      .map(key => caches.delete(key))))
+    .then(() => self.clients.claim()));
 });
 
 self.addEventListener('fetch', event => {
