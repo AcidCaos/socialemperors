@@ -13,7 +13,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="stylesheet" href="/css/app.css?v=4">
     <link rel="stylesheet" href="/static/game-settings.css?v=4">
-    <script>window.RufflePlayer = {config: {polyfills: false}};</script>
+    <script>window.RufflePlayer = {config: {polyfills: false, allowFullscreen: true}};</script>
     <script defer src="/static/game-settings.js?v=4"></script>
     <script defer src="/static/game-viewport.js?v=4"></script>
     <script defer src="/static/game-capture.js?v=4"></script>
@@ -95,6 +95,7 @@
                 const playerConfig = {
                     url: staticUrl + "flash/SELoaderSettings.swf?v={{ LOADER_REVISION }}&swftoload=" + encodeURIComponent(staticUrl + "flash/" + gameVersion),
                     backgroundColor: "#669C2C",
+                    allowFullscreen: true,
                     quality: {{ preferences.quality | tojson }},
                     logLevel: "warn",
                     backgroundExecutionMode: "mainThread",

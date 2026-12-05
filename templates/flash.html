@@ -51,12 +51,13 @@
                     data="{{ movie_url }}">
                 <param name="movie" value="{{ movie_url }}">
                 <param name="allowScriptAccess" value="sameDomain">
+                <param name="allowFullScreen" value="true">
                 <param name="wmode" value="direct">
                 <param name="quality" value="{{ preferences.quality }}">
                 <param name="scale" value="showall">
                 <param name="flashvars" value="{{ flashvars }}">
                 <embed id="flash-player-fallback" width="760" height="600" type="application/x-shockwave-flash"
-                       allowScriptAccess="sameDomain" wmode="direct" quality="{{ preferences.quality }}"
+                       allowScriptAccess="sameDomain" allowFullScreen="true" wmode="direct" quality="{{ preferences.quality }}"
                        scale="showall" flashvars="{{ flashvars }}" src="{{ movie_url }}">
             </object>
         </div>

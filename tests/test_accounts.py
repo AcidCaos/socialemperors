@@ -150,10 +150,14 @@ def test_response_is_private_responsive_and_valid_js():
         assert 'width=device-width' in html
         assert '/static/game-viewport.js' in html
         assert 'id="fullscreen"' in html
+        assert html.count('allowFullscreen: true') == 2
         assert 'data-game-zoom="1"' in html and 'data-game-zoom="-1"' in html
         assert 'application/x-shockwave-flash' not in html
         for script in re.findall(r'<script>(.*?)</script>', html, re.S):
             subprocess.run(['node', '--check'], input=script, text=True, check=True)
+    legacy = c.get('/flash.html').get_data(as_text=True)
+    assert '<param name="allowFullScreen" value="true">' in legacy
+    assert 'allowFullScreen="true"' in legacy
     css = c.get('/css/app.css').get_data(as_text=True)
     assert 'aspect-ratio: 760 / 600' in css
     assert 'width: 100%' in css
