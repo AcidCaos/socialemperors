@@ -148,7 +148,9 @@ def test_response_is_private_responsive_and_valid_js():
         html = response.get_data(as_text=True)
         assert response.headers['Cache-Control'] == 'no-store'
         assert 'width=device-width' in html
-        assert 'requestFullscreen' in html
+        assert '/static/game-viewport.js' in html
+        assert 'id="fullscreen"' in html
+        assert 'data-game-zoom="1"' in html and 'data-game-zoom="-1"' in html
         assert 'application/x-shockwave-flash' not in html
         for script in re.findall(r'<script>(.*?)</script>', html, re.S):
             subprocess.run(['node', '--check'], input=script, text=True, check=True)
@@ -177,6 +179,34 @@ def test_thousands_of_accounts_do_not_load_all_saves():
         assert all_saves_userid() == [uid]
         assert len(g.game_saves) == 1
         assert len(fb_friends_str(uid)) < 10
+
+
+def test_legacy_flash_uses_player_session_and_disables_caching():
+    player = app.test_client()
+    path = '/flash.html'
+    anonymous = player.get(path)
+    assert anonymous.status_code == 302 and anonymous.location == '/'
+    assert register(player, 'flash_player').status_code == 302
+
+    response = player.get(path)
+    assert response.status_code == 200
+    assert response.headers['Cache-Control'] == 'no-store'
+    html = response.get_data(as_text=True)
+    assert 'application/x-shockwave-flash' in html
+    assert 'scale="showall"' in html
+    assert 'skiphash12341=notnull' in html
+    assert f'fb_sig_user={user_id(player)}' in html
+    assert '/static/flash-layout.js' in html
+
+    uid = user_id(player)
+    with database.connection() as conn:
+        database.execute(conn, 'UPDATE accounts SET is_admin=1 WHERE user_id=%s', (uid,))
+    administrator = player.get(path)
+    assert administrator.status_code == 302 and administrator.location == '/admin'
+    with database.connection() as conn:
+        database.execute(conn, 'UPDATE accounts SET is_admin=0, session_version=session_version+1 WHERE user_id=%s', (uid,))
+    stale = player.get(path)
+    assert stale.status_code == 302 and stale.location == '/'
 
 
 def test_concurrent_commands_keep_both_updates(monkeypatch):

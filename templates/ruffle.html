@@ -2,21 +2,23 @@
 <html lang="es">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>Mi imperio · Social Empires</title>
     <link rel="icon" href="/img/icon.gif">
     <link rel="manifest" href="/static/manifest.webmanifest">
     <meta name="theme-color" content="#10251b">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <link rel="stylesheet" href="/css/app.css?v=2">
-    <link rel="stylesheet" href="/static/game-settings.css">
-    <script src="/static/game-settings.js"></script>
-    <script src="/static/game-capture.js?v=2"></script>
-    <script src="/static/game-sync.js"></script>
-    <script src="/static/vendor/ruffle/0.8.0/ruffle.js"></script>
+    <link rel="stylesheet" href="/css/app.css?v=3">
+    <link rel="stylesheet" href="/static/game-settings.css?v=3">
+    <script>window.RufflePlayer = {config: {polyfills: false}};</script>
+    <script defer src="/static/game-settings.js?v=3"></script>
+    <script defer src="/static/game-viewport.js?v=3"></script>
+    <script defer src="/static/game-capture.js?v=2"></script>
+    <script defer src="/static/game-sync.js"></script>
+    <script defer src="/static/vendor/ruffle/0.8.0/ruffle.js"></script>
 </head>
-<body class="game-page">
+<body class="game-page ruffle-game-page">
 <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js', {scope: '/'}).catch(() => {});</script>
 <main class="game-shell">
     <header class="game-header">
@@ -25,9 +27,6 @@
             <p><strong>{{ save_info.name }}</strong> · Nivel {{ save_info.level }}</p>
             <a class="button" href="/flash.html">Versión Flash</a>
             {% if current_account and current_account.is_admin and (current_account.email or '')|lower == 'admin@admin.com' %}<a class="button" href="/admin">Administración</a>{% endif %}
-            <button type="button" id="settings-open">Ajustes</button>
-            <button type="button" id="capture-empire" data-capture-empire>Capturar imperio</button>
-            <button type="button" id="fullscreen">Pantalla completa</button>
             <form method="post" action="/logout">
                 <input type="hidden" name="csrf" value="{{ csrf_token() }}">
                 <button type="submit">Cerrar sesión</button>
@@ -57,16 +56,29 @@
         <button type="button" id="battle-order">Ordenar ataque al ejército</button>
     </section>
     <div id="game-frame">
-        <div id="ruffle"></div>
-        <div class="environment-layer" id="weather-layer" aria-hidden="true"></div>
-        <div class="environment-layer" id="night-layer" aria-hidden="true"></div>
-        <div class="environment-layer" id="snow-layer" aria-hidden="true"></div>
-        <button type="button" class="game-capture-overlay" data-capture-empire>Capturar imperio</button>
+        <div class="game-viewport">
+            <div id="game-surface">
+                <div id="ruffle"></div>
+                <div class="environment-layer" id="weather-layer" aria-hidden="true"></div>
+                <div class="environment-layer" id="night-layer" aria-hidden="true"></div>
+                <div class="environment-layer" id="snow-layer" aria-hidden="true"></div>
+            </div>
+        </div>
+        <div class="game-toolbar" role="group" aria-label="Controles del juego">
+            <div class="game-zoom" role="group" aria-label="Zoom del mapa">
+                <button type="button" data-game-zoom="-1" aria-label="Alejar mapa">−</button>
+                <button type="button" data-game-zoom="1" aria-label="Acercar mapa">+</button>
+            </div>
+            <button type="button" id="settings-open">Ajustes</button>
+            <button type="button" id="capture-empire" data-capture-empire>Capturar imperio</button>
+            <button type="button" id="fullscreen" aria-pressed="false">Pantalla completa</button>
+        </div>
+        {% include 'game_settings.html' %}
     </div>
-    {% include 'game_settings.html' %}
     <p id="game-error" class="form-error" role="alert" hidden></p>
-    <p class="game-note">El juego se ajusta al ancho de tu pantalla. Para más espacio, gira tu dispositivo o usa pantalla completa. Algunos controles del juego original requieren ratón.</p>
+    <p class="game-note">Usa la rueda, dos dedos o los botones + y − para acercar o alejar el mapa.</p>
         <script>
+        document.addEventListener('DOMContentLoaded', () => {
             const gameError = document.getElementById("game-error");
             function showGameError(error) {
                 console.error("Ruffle could not load the game", error);
@@ -77,7 +89,6 @@
                 const baseUrl = {{ SERVER_URL | tojson }};
                 const staticUrl = baseUrl + "/default01.static.socialpointgames.com/static/socialempires/";
                 const gameVersion = {{ GAMEVERSION | tojson }};
-                const mobileDevice = window.matchMedia('(pointer: coarse), (max-width: 700px)').matches;
                 const player = window.RufflePlayer.newest().createPlayer();
                 window.socialEmpiresPlayer = player;
                 player.style.cssText = "width: 100%; height: 100%; background-color: #669C2C;";
@@ -91,10 +102,11 @@
                 window.gameSettings = new GameSettingsController(player, {
                     csrf: {{ csrf_token() | tojson }}, preferences: {{ preferences | tojson }}
                 });
+                new GameViewport(document.getElementById('game-frame'));
                 player.load({
                     url: staticUrl + "flash/SELoaderSettings.swf?v={{ LOADER_REVISION }}&swftoload=" + encodeURIComponent(staticUrl + "flash/" + gameVersion),
                     backgroundColor: "#669C2C",
-                    quality: mobileDevice ? 'high' : {{ preferences.quality | tojson }},
+                    quality: {{ preferences.quality | tojson }},
                     logLevel: "warn",
                     backgroundExecutionMode: "mainThread",
                     urlRewriteRules: [[/^https?:\/\/graph\.facebook\.com\/[^/?]+\/picture(?:\?.*)?$/, baseUrl + "/img/profile/1025.png"]],
@@ -126,20 +138,8 @@
             } catch (error) {
                 showGameError(error);
             }
-        </script>
-    <script>
-        const fullscreenButton = document.getElementById("fullscreen");
-        const gameFrame = document.getElementById("game-frame");
-        if (!gameFrame.requestFullscreen) fullscreenButton.hidden = true;
-        fullscreenButton.addEventListener("click", async () => {
-            try {
-                await gameFrame.requestFullscreen();
-            } catch (error) {
-                gameError.hidden = false;
-                gameError.textContent = "Tu navegador no permitió abrir la pantalla completa.";
-            }
         });
-    </script>
+        </script>
 </main>
 </body>
 </html>

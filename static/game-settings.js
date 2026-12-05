@@ -9,34 +9,7 @@ class GameSettingsController {
         this.saveQueue = Promise.resolve();
         document.getElementById('settings-open').addEventListener('click', () => this.dialog.showModal());
         document.getElementById('settings-close').addEventListener('click', () => this.dialog.close());
-        // Ruffle does not consistently forward wheel events to legacy Flash in
-        // every browser. Bridge the browser wheel to the game's public zoom
-        // callback so Chrome, Firefox and Edge behave the same way.
-        document.getElementById('game-frame').addEventListener('wheel', event => {
-            if (event.target.closest('button, input, select, dialog')) return;
-            event.preventDefault();
-            const delta = event.deltaY < 0 ? 1 : -1;
-            this.native('zoomMap', {delta});
-        }, {passive: false});
-        let pinchDistance = 0;
-        const frame = document.getElementById('game-frame');
-        frame.addEventListener('touchstart', event => {
-            if (event.touches.length === 2) {
-                pinchDistance = Math.hypot(event.touches[0].clientX - event.touches[1].clientX,
-                    event.touches[0].clientY - event.touches[1].clientY);
-            }
-        }, {passive: true});
-        frame.addEventListener('touchmove', event => {
-            if (event.touches.length !== 2 || !pinchDistance) return;
-            const next = Math.hypot(event.touches[0].clientX - event.touches[1].clientX,
-                event.touches[0].clientY - event.touches[1].clientY);
-            if (Math.abs(next - pinchDistance) > 24) {
-                event.preventDefault();
-                this.native('zoomMap', {delta: next > pinchDistance ? 1 : -1});
-                pinchDistance = next;
-            }
-        }, {passive: false});
-        frame.addEventListener('touchend', () => { pinchDistance = 0; }, {passive: true});
+        this.bindZoomControls();
         this.dialog.addEventListener('close', () => this.native('resumeTutorialInput'));
         this.dialog.addEventListener('click', event => {
             const box = this.dialog.getBoundingClientRect();
@@ -49,18 +22,6 @@ class GameSettingsController {
                 this.saveQueue = this.saveQueue.then(() => this.save(key, value));
             });
         }
-        document.getElementById('setting-fullscreen').addEventListener('change', async event => {
-            try {
-                this.dialog.close();
-                if (event.target.checked) await document.getElementById('game-frame').requestFullscreen();
-                else if (document.fullscreenElement) await document.exitFullscreen();
-            } catch (_) { this.message.textContent = 'El navegador no permitió cambiar la pantalla completa.'; }
-            event.target.checked = Boolean(document.fullscreenElement);
-        });
-        document.addEventListener('fullscreenchange', () => {
-            document.getElementById('setting-fullscreen').checked = Boolean(document.fullscreenElement);
-        });
-        if (!document.documentElement.requestFullscreen) document.getElementById('setting-fullscreen').disabled = true;
         document.getElementById('battle-order').addEventListener('mousedown', event => event.preventDefault());
         document.getElementById('battle-order').addEventListener('click', () => {
             this.player.tabIndex = 0;
@@ -72,7 +33,7 @@ class GameSettingsController {
             }
             const result = this.native('orderBattleArmy');
             document.getElementById('battle-help-status').textContent = result?.ordered > 0
-                ? `Orden de ataque enviada a ${result.ordered} unidades. Puedes seguir controlándolas con el ratón.`
+                ? `Orden de ataque enviada a ${result.ordered} unidades. Puedes seguir controlándolas desde el mapa.`
                 : result?.reason === 'no_enemy' ? 'No quedan enemigos disponibles.'
                 : 'No se pudo dar la orden. Inicia la batalla y comprueba que hay unidades con una ruta libre.';
         });
@@ -97,6 +58,65 @@ class GameSettingsController {
         this.timer = window.setInterval(() => {
             if (!document.hidden) this.checkNative();
         }, mobilePolling ? 3500 : 2200);
+    }
+    bindZoomControls() {
+        for (const button of document.querySelectorAll('[data-game-zoom]')) {
+            button.addEventListener('click', () => this.native('zoomMap', Number(button.dataset.gameZoom)));
+        }
+        const surface = document.getElementById('game-surface');
+        let wheelTravel = 0;
+        let lastWheel = 0;
+        surface.addEventListener('wheel', event => {
+            // Handle the wheel once. Ruffle rounds small trackpad deltas to zero.
+            event.stopPropagation();
+            if (event.ctrlKey || event.metaKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+            event.preventDefault();
+            const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 120 : 1);
+            if (event.timeStamp - lastWheel > 160 || Math.sign(wheelTravel) !== Math.sign(delta)) wheelTravel = 0;
+            lastWheel = event.timeStamp;
+            wheelTravel += delta;
+            if (Math.abs(wheelTravel) >= 36) {
+                this.native('zoomMap', wheelTravel < 0 ? 1 : -1);
+                wheelTravel = 0;
+            }
+        }, {capture: true, passive: false});
+
+        const touchPointers = new Set();
+        surface.addEventListener('pointerdown', event => {
+            if (event.pointerType !== 'touch') return;
+            touchPointers.add(event.pointerId);
+            if (!event.isPrimary) event.stopPropagation();
+        }, true);
+        surface.addEventListener('pointermove', event => {
+            if (event.pointerType === 'touch' && (!event.isPrimary || touchPointers.size > 1)) event.stopPropagation();
+        }, true);
+        const releaseTouch = event => {
+            if (event.pointerType !== 'touch') return;
+            touchPointers.delete(event.pointerId);
+            // The primary release still reaches Ruffle to finish any active drag.
+            if (!event.isPrimary) event.stopPropagation();
+        };
+        surface.addEventListener('pointerup', releaseTouch, true);
+        surface.addEventListener('pointercancel', releaseTouch, true);
+
+        const distance = touches => Math.hypot(touches[0].clientX - touches[1].clientX,
+            touches[0].clientY - touches[1].clientY);
+        let previous = 0;
+        surface.addEventListener('touchstart', event => {
+            previous = event.touches.length === 2 ? distance(event.touches) : 0;
+        }, {passive: true});
+        surface.addEventListener('touchmove', event => {
+            if (!previous || event.touches.length !== 2) return;
+            event.preventDefault();
+            const current = distance(event.touches);
+            if (Math.abs(current - previous) >= 24) {
+                this.native('zoomMap', current > previous ? 1 : -1);
+                previous = current;
+            }
+        }, {passive: false});
+        const reset = () => { previous = 0; };
+        surface.addEventListener('touchend', reset, {passive: true});
+        surface.addEventListener('touchcancel', reset, {passive: true});
     }
     native(name, ...args) {
         try {

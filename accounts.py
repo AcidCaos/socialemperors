@@ -19,6 +19,7 @@ from sessions import lock_session, new_village
 PASSWORD_METHOD = 'pbkdf2:sha256:600000'
 DUMMY_HASH = generate_password_hash('not-a-real-account-password', method=PASSWORD_METHOD)
 GAME_PREFIX = '/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/'
+GAME_PAGES = ('play', 'ruffle', 'legacy_flash')
 
 
 def csrf_token():
@@ -73,8 +74,8 @@ def setup(app):
     @app.before_request
     def protect_game():
         game_api = request.path.startswith(GAME_PREFIX)
-        protected = game_api or request.path.startswith('/admin') or request.endpoint in (
-            'play', 'ruffle', 'login', 'register', 'logout', 'new', 'account_settings', 'refill_test_cash', 'game_state', 'game_preferences')
+        protected = game_api or request.path.startswith('/admin') or request.endpoint in GAME_PAGES + (
+            'login', 'register', 'logout', 'new', 'account_settings', 'refill_test_cash', 'game_state', 'game_preferences')
         if not protected:
             return
         if not database.configured():
@@ -92,7 +93,7 @@ def setup(app):
             g.current_account = account
             # Every account with the administrator flag is configuration-only;
             # never let an administrator enter the game by URL or API.
-            if account.get('is_admin') and (game_api or request.endpoint in ('play', 'ruffle', 'game_state', 'game_preferences')):
+            if account.get('is_admin') and (game_api or request.endpoint in GAME_PAGES + ('game_state', 'game_preferences')):
                 if game_api:
                     return {'error': 'La cuenta administradora solo puede usar configuraciones.'}, 403
                 return redirect('/admin')
@@ -127,7 +128,7 @@ def setup(app):
         response.headers['X-Content-Type-Options'] = 'nosniff'
         response.headers['Referrer-Policy'] = 'same-origin'
         response.headers['X-Frame-Options'] = 'SAMEORIGIN'
-        if request.endpoint in ('login', 'register', 'play', 'ruffle', 'logout', 'account_settings', 'refill_test_cash', 'game_state', 'game_preferences') or request.path.startswith((GAME_PREFIX, '/admin')):
+        if request.endpoint in GAME_PAGES + ('login', 'register', 'logout', 'account_settings', 'refill_test_cash', 'game_state', 'game_preferences') or request.path.startswith((GAME_PREFIX, '/admin')):
             response.headers['Cache-Control'] = 'no-store'
         return response
 

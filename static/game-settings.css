@@ -1,4 +1,4 @@
-#settings-dialog { color-scheme: light; position: fixed; inset: 16px 16px auto auto; margin: 0; width: min(365px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); border: 2px solid #ad773b; border-radius: 14px; padding: 12px; background: #f9ecd0; color: #49331e; box-shadow: 0 12px 50px #0006, inset 0 0 0 2px #fffc; font-size: 14px; overflow-y: auto; }
+#settings-dialog { color-scheme: light; position: fixed; inset: 16px 16px auto auto; margin: 0; width: min(365px, calc(100vw - 32px)); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); border: 2px solid #ad773b; border-radius: 14px; padding: 12px; background: #f9ecd0; color: #49331e; box-shadow: 0 12px 50px #0006, inset 0 0 0 2px #fffc; font-size: 14px; overflow-y: auto; }
 #settings-dialog::backdrop { background: #10251b55; }
 .settings-heading { display: flex; align-items: center; justify-content: space-between; padding: 3px 4px 10px; }
 .settings-heading h2 { margin: 0; font-size: 18px; }

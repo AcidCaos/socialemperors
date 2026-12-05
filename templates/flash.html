@@ -4,6 +4,7 @@
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Social Empires · Flash Player legado</title>
     <link rel="icon" href="/img/icon.gif"><link rel="stylesheet" href="/css/app.css">
+    <link rel="stylesheet" href="/static/flash-layout.css">
 </head>
 <body class="game-page legacy-flash-page">
 {% set flash_root = SERVER_URL ~ '/default01.static.socialpointgames.com/static/socialempires/flash/' %}
@@ -11,6 +12,27 @@
 {% set game_url = flash_root ~ GAMEVERSION %}
 {% set static_url = SERVER_URL ~ '/default01.static.socialpointgames.com/static/socialempires/' %}
 {% set dynamic_url = SERVER_URL ~ '/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/' %}
+{% set movie_url = loader_url ~ '?' ~ {'v': LOADER_REVISION, 'swftoload': game_url}|urlencode %}
+{% set flashvars = {
+    'swftoload': game_url,
+    'spdebug': 'notnull',
+    'brk': '0',
+    'staticUrl': static_url,
+    'dynamicUrl': dynamic_url,
+    'skiphash12341': 'notnull',
+    'fb_sig_user': save_info.userid,
+    'user_key': '123456789',
+    'accessToken': 'local-account',
+    'language': preferences.language,
+    'sex': 'm',
+    'lastLoggedIn': '1349266517',
+    'dailyBonus': '0',
+    'friendsInfo': friendsInfo|tojson,
+    'serverTime': serverTime,
+    'forceSyncError': '0',
+    'forceAttackReload': '0',
+    'forceQuestReload': '0'
+}|urlencode %}
 <main class="game-shell">
     <header class="game-header">
         <img src="/img/logo.png" alt="Social Empires">
@@ -20,17 +42,26 @@
         </div>
     </header>
     <p class="legacy-flash-warning">Este modo requiere un navegador aislado con Flash Player habilitado. En navegadores modernos utiliza <a href="/play.html">Ruffle</a>.</p>
-    <div id="flash-container">
-        <object width="760" height="600" type="application/x-shockwave-flash"
-                data="{{ loader_url }}?swftoload={{ game_url|urlencode }}">
-            <param name="movie" value="{{ loader_url }}?swftoload={{ game_url|urlencode }}">
-            <param name="allowScriptAccess" value="sameDomain"><param name="wmode" value="direct"><param name="quality" value="best">
-            <param name="flashvars" value="staticUrl={{ static_url|urlencode }}&amp;dynamicUrl={{ dynamic_url|urlencode }}&amp;fb_sig_user={{ save_info.userid|urlencode }}&amp;user_key=123456789&amp;accessToken=local-account&amp;language={{ preferences.language|urlencode }}&amp;serverTime={{ serverTime|urlencode }}">
-            <embed width="760" height="600" type="application/x-shockwave-flash" allowScriptAccess="sameDomain" quality="best"
-                   flashvars="staticUrl={{ static_url|urlencode }}&amp;dynamicUrl={{ dynamic_url|urlencode }}&amp;fb_sig_user={{ save_info.userid|urlencode }}&amp;user_key=123456789&amp;accessToken=local-account&amp;language={{ preferences.language|urlencode }}&amp;serverTime={{ serverTime|urlencode }}"
-                   src="{{ loader_url }}?swftoload={{ game_url|urlencode }}">
-        </object>
+    <div id="flash-viewport">
+        <div id="flash-toolbar">
+            <button type="button" id="flash-fullscreen" aria-pressed="false" hidden>Pantalla completa</button>
+        </div>
+        <div id="flash-container">
+            <object id="flash-player" width="760" height="600" type="application/x-shockwave-flash"
+                    data="{{ movie_url }}">
+                <param name="movie" value="{{ movie_url }}">
+                <param name="allowScriptAccess" value="sameDomain">
+                <param name="wmode" value="direct">
+                <param name="quality" value="{{ preferences.quality }}">
+                <param name="scale" value="showall">
+                <param name="flashvars" value="{{ flashvars }}">
+                <embed id="flash-player-fallback" width="760" height="600" type="application/x-shockwave-flash"
+                       allowScriptAccess="sameDomain" wmode="direct" quality="{{ preferences.quality }}"
+                       scale="showall" flashvars="{{ flashvars }}" src="{{ movie_url }}">
+            </object>
+        </div>
     </div>
 </main>
+<script src="/static/flash-layout.js"></script>
 </body>
 </html>
