@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Social Empires · Flash Player legado</title>
+    <link rel="icon" href="/img/icon.gif"><link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="game-page legacy-flash-page">
+<main class="game-shell">
+    <header class="game-header">
+        <img src="/img/logo.png" alt="Social Empires">
+        <div class="game-controls"><p><strong>{{ save_info.name }}</strong> · Nivel {{ save_info.level }}</p>
+            <a class="button" href="/play.html">Usar Ruffle</a>
+            <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button type="submit">Cerrar sesión</button></form>
+        </div>
+    </header>
+    <p class="legacy-flash-warning">Este modo requiere un navegador aislado con Flash Player habilitado. En navegadores modernos utiliza <a href="/play.html">Ruffle</a>.</p>
+    <div id="flash-container">
+        <object width="760" height="600" type="application/x-shockwave-flash"
+                data="{{ SERVER_URL }}/default01.static.socialpointgames.com/static/socialempires/flash/SELoaderSettings.swf?swftoload={{ SERVER_URL }}/default01.static.socialpointgames.com/static/socialempires/flash/{{ GAMEVERSION|urlencode }}">
+            <param name="movie" value="{{ SERVER_URL }}/default01.static.socialpointgames.com/static/socialempires/flash/SELoaderSettings.swf?swftoload={{ SERVER_URL }}/default01.static.socialpointgames.com/static/socialempires/flash/{{ GAMEVERSION|urlencode }}">
+            <param name="allowScriptAccess" value="sameDomain"><param name="wmode" value="direct"><param name="quality" value="best">
+            <embed width="760" height="600" type="application/x-shockwave-flash" allowScriptAccess="sameDomain" quality="best"
+                   src="{{ SERVER_URL }}/default01.static.socialpointgames.com/static/socialempires/flash/SELoaderSettings.swf?swftoload={{ SERVER_URL }}/default01.static.socialpointgames.com/static/socialempires/flash/{{ GAMEVERSION|urlencode }}">
+        </object>
+    </div>
+</main>
+</body>
+</html>

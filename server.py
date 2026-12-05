@@ -119,6 +119,18 @@ def ruffle():
     print("[RUFFLE] GAMEVERSION:", GAMEVERSION)
     return render_template("ruffle.html", save_info=save_info(USERID), serverTime=timestamp_now(), friendsInfo=fb_friends_str(USERID), preferences=preferences_for(USERID), version=version_name, GAMEVERSION=GAMEVERSION, SERVERIP=host)
 
+@app.route("/flash.html")
+def legacy_flash():
+    """Legacy Flash-player page for isolated browsers that still support SWF."""
+    if 'USERID' not in session or 'GAMEVERSION' not in session:
+        return redirect("/")
+    USERID = session['USERID']
+    if USERID not in all_saves_userid():
+        return redirect("/")
+    return render_template("flash.html", save_info=save_info(USERID), serverTime=timestamp_now(),
+                           friendsInfo=fb_friends_str(USERID), preferences=preferences_for(USERID),
+                           version=version_name, GAMEVERSION=session['GAMEVERSION'], SERVERIP=host)
+
 
 @app.route("/new.html")
 def new():

@@ -18,6 +18,7 @@
         <img src="/img/logo.png" alt="Social Empires">
         <div class="game-controls">
             <p><strong>{{ save_info.name }}</strong> · Nivel {{ save_info.level }}</p>
+            <a class="button" href="/flash.html">Versión Flash</a>
             {% if current_account and current_account.is_admin and (current_account.email or '')|lower == 'admin@admin.com' %}<a class="button" href="/admin">Administración</a>{% endif %}
             <button type="button" id="settings-open">Ajustes</button>
             <button type="button" id="capture-empire">Capturar imperio</button>
