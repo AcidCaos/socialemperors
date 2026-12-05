@@ -1,5 +1,6 @@
 print (" [+] Loading basics...")
 import os
+import sys
 import json
 import hashlib
 import mimetypes
@@ -10,13 +11,13 @@ import urllib.parse
 import secrets
 import shutil
 import re
+import runpy
 import database
 from web_delivery import cached_file, config_response, compress_json_response, asset_lock, recently_missing, remember_missing
 if os.name == 'nt':
     os.system("color")
     os.system("title Social Empires Server")
 else:
-    import sys
     sys.stdout.write("\x1b]2;Social Empires Server\x07")
 
 print (" [+] Loading game config...")
@@ -42,6 +43,15 @@ with open(os.path.join(ASSETS_DIR, 'flash', 'SELoaderSettings.swf'), 'rb') as lo
 
 host = os.environ.get('HOST', '127.0.0.1')
 port = int(os.environ.get('PORT', '5050'))
+
+# Ruffle's WebAssembly is ~14 MB uncompressed. Build the gzip copies here too,
+# for hosts that start the app without render-start.sh.
+prepare_assets = os.path.join(BASE_DIR, 'tools', 'prepare_web_assets.py')
+if os.path.isfile(prepare_assets):
+    try:
+        runpy.run_path(prepare_assets)
+    except OSError as error:
+        print(" * Compressed assets unavailable:", error)
 
 mimetypes.add_type('application/wasm', '.wasm')
 mimetypes.add_type('application/manifest+json', '.webmanifest')
@@ -202,8 +212,9 @@ def static_assets_loader(path):
                         temporary = target.name
                         shutil.copyfileobj(source, target)
                 os.replace(temporary, cached)
-            except urllib.error.HTTPError:
-                remember_missing(path)
+            except urllib.error.HTTPError as error:
+                # A real 404 will not fix itself soon; other statuses may.
+                remember_missing(path, 6 * 3600 if error.code == 404 else 300)
                 abort(404)
             except (urllib.error.URLError, TimeoutError):
                 remember_missing(path)
@@ -375,4 +386,9 @@ def get_continent_ranking_response():
 print (" [+] Running server...")
 
 if __name__ == '__main__':
+    # Production runs init_storage.py first; a local run must create the tables too.
+    database.initialize()
+    from administration import bootstrap_admin
+    sys.modules.setdefault('server', sys.modules[__name__])
+    bootstrap_admin()
     app.run(host=host, port=port, debug=False)

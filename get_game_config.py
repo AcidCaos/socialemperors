@@ -88,7 +88,7 @@ def get_level_from_xp(xp: int) -> int:
         if lvl["exp_required"] > int(xp):
             return i
         i += 1
-    return 0
+    return i
 
 #########
 # ITEMS #

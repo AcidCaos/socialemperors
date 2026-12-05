@@ -23,11 +23,11 @@ def recently_missing(path):
         return _failures.get(path, 0) > time.monotonic()
 
 
-def remember_missing(path):
+def remember_missing(path, seconds=300):
     with _failure_lock:
-        _failures[path] = time.monotonic() + 300
+        _failures[path] = time.monotonic() + seconds
         _failures.move_to_end(path)
-        while len(_failures) > 256:
+        while len(_failures) > 2048:
             _failures.popitem(last=False)
 
 

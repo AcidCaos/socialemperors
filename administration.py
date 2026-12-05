@@ -91,9 +91,6 @@ def setup(app):
                 username = request.form.get('username', '').strip().lower()
                 email_input = request.form.get('email', '').strip()
                 email = normalize_email(email_input) if email_input else None
-                requested_admin = request.form.get('role') == 'admin'
-                if target_id == account['user_id'] and not requested_admin:
-                    abort(400, description='La cuenta administradora actual debe conservar el rol Administrador.')
                 password = request.form.get('password', '')
                 is_admin = request.form.get('role') == 'admin'
                 if not re.fullmatch(r'[a-z0-9_]{3,32}', username):
@@ -174,6 +171,10 @@ def setup(app):
                 username = request.form.get('username', '').strip().lower()
                 email_input = request.form.get('email', '').strip()
                 email = normalize_email(email_input) if email_input else None
+                # A form without a role field keeps the current one.
+                requested_admin = request.form.get('role', 'admin' if target['is_admin'] else 'player') == 'admin'
+                if target_id == account['user_id'] and not requested_admin:
+                    abort(400, description='La cuenta administradora actual debe conservar el rol Administrador.')
                 if not re.fullmatch(r'[a-z0-9_]{3,32}', username):
                     abort(400, description='El usuario debe tener entre 3 y 32 letras, números o guiones bajos.')
                 if email_input and not email:
