@@ -56,7 +56,7 @@ body.admin-layout { color-scheme: light; background: #f4f7f5; color: #20342b; fo
 @media (max-width: 700px) { .admin-sidebar { position: static; width: 100%; padding: 15px; }.admin-brand { display: flex; justify-content: space-between; margin: 0 0 12px; }.admin-brand img { width: 95px; }.admin-sidebar nav { display: flex; overflow-x: auto; gap: 5px; }.admin-sidebar nav a { white-space: nowrap; padding: 9px 12px; font-size: 11px; }.admin-sidebar nav span { margin-left: 5px; }.sidebar-bottom { display: none; }.admin-main { margin-left: 0; padding: 25px 14px; }.admin-topbar { align-items: flex-start; flex-wrap: wrap; }.admin-identity { width: 100%; margin-top: 5px; }.metric-grid { grid-template-columns: 1fr 1fr; }.metric strong { font-size: 27px; }.dashboard-card { padding: 19px; }.users-card { padding: 0; }.table-count { display: none; }.user-search { padding: 0 19px 19px; }.incident-list { overflow-wrap: anywhere; }.incident-list li { flex-wrap: wrap; }.incident-list time { margin-left: 40px; } }
 
 .maintenance-action { border-top: 1px solid #e3eae4; padding-top: 10px; margin-top: 10px; }
-.maintenance-action summary { cursor: pointer; color: #315c44; font-weight: 650; }
+.maintenance-action summary { cursor: pointer; color: #315c44; font-weight: 600; }
 .maintenance-action p { white-space: normal; max-width: 290px; font-size: 12px; color: #647369; }
 .maintenance-action label { display: block; font-size: 12px; margin: 10px 0; }
 .maintenance-action input { display: block; width: 100%; min-width: 180px; margin-top: 5px; }

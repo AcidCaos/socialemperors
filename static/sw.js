@@ -1,26 +1,37 @@
-const SHELL = 'social-empires-shell-v3';
+const SHELL = 'social-empires-shell-v4';
 const SHELL_ASSETS = [
-  '/css/app.css?v=3', '/static/game-settings.css?v=3', '/static/game-settings.js?v=3',
-  '/static/game-viewport.js?v=3', '/static/game-sync.js', '/static/game-capture.js?v=2',
+  '/css/app.css?v=4',
+  '/static/game-settings.css?v=4',
+  '/static/game-settings.js?v=4',
+  '/static/game-viewport.js?v=4',
+  '/static/game-capture.js?v=4',
+  '/static/game-sync.js?v=4',
 ];
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(SHELL).then(cache => cache.addAll(SHELL_ASSETS)));
+  event.waitUntil(
+    caches.open(SHELL).then(cache => Promise.all(SHELL_ASSETS.map(url => cache.add(url).catch(() => null))))
+  );
   self.skipWaiting();
 });
 
 self.addEventListener('activate', event => {
-  event.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(key => key.startsWith('social-empires-shell-') && key !== SHELL)
-      .map(key => caches.delete(key))))
-    .then(() => self.clients.claim()));
+  event.waitUntil(
+    caches.keys()
+      .then(keys => Promise.all(keys.filter(key => key.startsWith('social-empires-shell-') && key !== SHELL)
+        .map(key => caches.delete(key))))
+      .then(() => self.clients.claim())
+  );
 });
 
 self.addEventListener('fetch', event => {
   const request = event.request;
-  if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
-  const path = new URL(request.url).pathname;
-  // Never cache game data, SWF files, account pages, or API responses.
-  if (path.startsWith('/dynamic.') || path.startsWith('/api/') || path.includes('.swf') || path === '/play.html' || path === '/ruffle.html') return;
+  if (request.method !== 'GET' || request.mode === 'navigate') return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+  const path = url.pathname;
+  // Only cache static shell and vendor assets; never intercept navigations, APIs, saves, or SWFs.
+  if (path.startsWith('/dynamic.') || path.startsWith('/api/') || path.includes('.swf')) return;
+  if (!path.startsWith('/static/') && !path.startsWith('/css/') && !path.startsWith('/img/')) return;
   event.respondWith(caches.match(request).then(cached => cached || fetch(request)));
 });

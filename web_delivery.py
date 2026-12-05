@@ -34,14 +34,18 @@ def remember_missing(path):
 def cached_file(directory, path, max_age=604800):
     file = Path(directory) / path
     compressed = Path(str(file) + '.gz')
+    mimetype = ('application/wasm' if path.endswith('.wasm')
+                else 'application/x-shockwave-flash' if path.endswith('.swf')
+                else 'application/javascript; charset=utf-8' if path.endswith('.js')
+                else None)
     if request.accept_encodings['gzip'] > 0 and compressed.is_file() and file.is_file() and compressed.stat().st_mtime >= file.stat().st_mtime and not request.headers.get('Range'):
         response = send_from_directory(directory, path + '.gz', conditional=True, max_age=max_age,
-                                       mimetype='application/wasm' if path.endswith('.wasm') else None)
+                                       mimetype=mimetype)
         response.headers['Content-Encoding'] = 'gzip'
         if path.endswith('.swf'):
             response.headers['Content-Type'] = 'application/x-shockwave-flash'
     else:
-        response = send_from_directory(directory, path, conditional=True, max_age=max_age)
+        response = send_from_directory(directory, path, conditional=True, max_age=max_age, mimetype=mimetype)
     response.vary.add('Accept-Encoding')
     return response
 

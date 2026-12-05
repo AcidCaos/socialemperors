@@ -109,7 +109,7 @@ def setup(app):
             # writes must instead carry a same-origin Origin or Referer header.
             source = request.headers.get('Origin') or request.headers.get('Referer')
             from_origin = urlsplit(source or '')
-            expected = urlsplit(os.environ.get('RENDER_EXTERNAL_URL', request.host_url))
+            expected = urlsplit(os.environ.get('RENDER_EXTERNAL_URL') or request.host_url)
             if (from_origin.scheme, from_origin.netloc) != (expected.scheme, expected.netloc):
                 abort(403)
         g.game_transaction = True

@@ -2,6 +2,7 @@ print (" [+] Loading basics...")
 import os
 import json
 import hashlib
+import mimetypes
 import time
 import urllib.request
 import urllib.error
@@ -42,6 +43,10 @@ with open(os.path.join(ASSETS_DIR, 'flash', 'SELoaderSettings.swf'), 'rb') as lo
 host = os.environ.get('HOST', '127.0.0.1')
 port = int(os.environ.get('PORT', '5050'))
 
+mimetypes.add_type('application/wasm', '.wasm')
+mimetypes.add_type('application/manifest+json', '.webmanifest')
+mimetypes.add_type('application/x-shockwave-flash', '.swf')
+
 app = Flask(__name__, template_folder=TEMPLATES_DIR)
 if os.environ.get("RENDER") and not os.environ.get("SECRET_KEY"):
     raise RuntimeError("SECRET_KEY must be set in Render")
@@ -58,7 +63,7 @@ setup_game_settings(app)
 @app.context_processor
 def public_urls():
     # Render supplies its public HTTPS URL; local runs use the request origin.
-    return {"LOADER_REVISION": LOADER_REVISION, "SERVER_URL": os.environ.get("RENDER_EXTERNAL_URL", request.url_root).rstrip("/")}
+    return {"LOADER_REVISION": LOADER_REVISION, "SERVER_URL": (os.environ.get("RENDER_EXTERNAL_URL") or request.url_root).rstrip("/")}
 
 @app.get("/healthz")
 def healthz():

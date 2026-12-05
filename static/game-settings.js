@@ -6,14 +6,23 @@ class GameSettingsController {
         this.dialog = document.getElementById('settings-dialog');
         this.message = document.getElementById('settings-status');
         this.applied = false;
+        this.appliedAfterReady = false;
         this.saveQueue = Promise.resolve();
-        document.getElementById('settings-open').addEventListener('click', () => this.dialog.showModal());
-        document.getElementById('settings-close').addEventListener('click', () => this.dialog.close());
+        document.getElementById('settings-open').addEventListener('click', () => this.openDialog());
+        document.getElementById('settings-close').addEventListener('click', () => this.closeDialog());
         this.bindZoomControls();
         this.dialog.addEventListener('close', () => this.native('resumeTutorialInput'));
         this.dialog.addEventListener('click', event => {
+            if (event.target !== this.dialog || event.detail === 0) return;
             const box = this.dialog.getBoundingClientRect();
-            if (event.target === this.dialog && (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom)) this.dialog.close();
+            if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) {
+                this.closeDialog();
+            }
+        });
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && this.dialog.hasAttribute('open') && typeof this.dialog.showModal !== 'function') {
+                this.closeDialog();
+            }
         });
         for (const input of this.dialog.querySelectorAll('[data-preference]')) {
             const key = input.dataset.preference;
@@ -26,10 +35,8 @@ class GameSettingsController {
         document.getElementById('battle-order').addEventListener('click', () => {
             this.player.tabIndex = 0;
             this.player.focus({preventScroll: true});
-            const runtime = typeof this.player.ruffle === 'function' ? this.player.ruffle() : this.player;
             if (!document.hidden) {
-                if (typeof runtime.resume === 'function') runtime.resume();
-                else if (typeof runtime.play === 'function') runtime.play();
+                if (typeof this.player.play === 'function') this.player.play();
             }
             const result = this.native('orderBattleArmy');
             document.getElementById('battle-help-status').textContent = result?.ordered > 0
@@ -49,7 +56,7 @@ class GameSettingsController {
         });
         document.getElementById('tutorial-villager-help').addEventListener('click', () => this.helpVillager());
         document.getElementById('apply-language').addEventListener('click', async () => {
-            this.dialog.close();
+            this.closeDialog();
             if (await window.gameSync.sync(false)) location.reload();
         });
         this.render();
@@ -59,8 +66,30 @@ class GameSettingsController {
             if (!document.hidden) this.checkNative();
         }, mobilePolling ? 3500 : 2200);
     }
+    setPlayer(player) {
+        this.player = player;
+        this.applied = false;
+        this.appliedAfterReady = false;
+        this.initialFlushAt = 0;
+    }
+    openDialog() {
+        if (typeof this.dialog.showModal === 'function') {
+            if (!this.dialog.open) this.dialog.showModal();
+        } else {
+            this.dialog.setAttribute('open', '');
+        }
+    }
+    closeDialog() {
+        if (typeof this.dialog.close === 'function') {
+            if (this.dialog.open) this.dialog.close();
+        } else if (this.dialog.hasAttribute('open')) {
+            this.dialog.removeAttribute('open');
+            this.native('resumeTutorialInput');
+        }
+    }
     bindZoomControls() {
         for (const button of document.querySelectorAll('[data-game-zoom]')) {
+            button.addEventListener('mousedown', event => event.preventDefault());
             button.addEventListener('click', () => this.native('zoomMap', Number(button.dataset.gameZoom)));
         }
         const surface = document.getElementById('game-surface');
@@ -69,21 +98,30 @@ class GameSettingsController {
         surface.addEventListener('wheel', event => {
             // Handle the wheel once. Ruffle rounds small trackpad deltas to zero.
             event.stopPropagation();
-            if (event.ctrlKey || event.metaKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+            if (event.metaKey || event.altKey) return;
+            if (!event.ctrlKey && Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
             event.preventDefault();
             const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 120 : 1);
+            if (!delta) return;
             if (event.timeStamp - lastWheel > 160 || Math.sign(wheelTravel) !== Math.sign(delta)) wheelTravel = 0;
             lastWheel = event.timeStamp;
             wheelTravel += delta;
-            if (Math.abs(wheelTravel) >= 36) {
+            const threshold = event.ctrlKey ? 12 : 36;
+            if (Math.abs(wheelTravel) >= threshold) {
                 this.native('zoomMap', wheelTravel < 0 ? 1 : -1);
                 wheelTravel = 0;
             }
         }, {capture: true, passive: false});
 
         const touchPointers = new Set();
+        const clearTouches = () => touchPointers.clear();
+        window.addEventListener('blur', clearTouches);
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) clearTouches();
+        });
         surface.addEventListener('pointerdown', event => {
             if (event.pointerType !== 'touch') return;
+            if (event.isPrimary && touchPointers.size > 0) touchPointers.clear();
             touchPointers.add(event.pointerId);
             if (!event.isPrimary) event.stopPropagation();
         }, true);
@@ -102,7 +140,9 @@ class GameSettingsController {
         const distance = touches => Math.hypot(touches[0].clientX - touches[1].clientX,
             touches[0].clientY - touches[1].clientY);
         let previous = 0;
+        let gestureScale = 1;
         surface.addEventListener('touchstart', event => {
+            if (event.touches.length <= 1 && touchPointers.size > 1) touchPointers.clear();
             previous = event.touches.length === 2 ? distance(event.touches) : 0;
         }, {passive: true});
         surface.addEventListener('touchmove', event => {
@@ -114,9 +154,30 @@ class GameSettingsController {
                 previous = current;
             }
         }, {passive: false});
-        const reset = () => { previous = 0; };
+        const reset = event => {
+            if (!event.touches || event.touches.length === 0) touchPointers.clear();
+            if (!event.touches || event.touches.length < 2) previous = 0;
+        };
         surface.addEventListener('touchend', reset, {passive: true});
         surface.addEventListener('touchcancel', reset, {passive: true});
+
+        // Prevent Safari trackpad/iOS native page pinch while mapping gesture scale to map zoom.
+        surface.addEventListener('gesturestart', event => {
+            event.preventDefault();
+            gestureScale = 1;
+        }, {passive: false});
+        surface.addEventListener('gesturechange', event => {
+            event.preventDefault();
+            if (typeof event.scale !== 'number' || !event.scale) return;
+            if (event.scale / gestureScale >= 1.12) {
+                this.native('zoomMap', 1);
+                gestureScale = event.scale;
+            } else if (event.scale / gestureScale <= 0.89) {
+                this.native('zoomMap', -1);
+                gestureScale = event.scale;
+            }
+        }, {passive: false});
+        surface.addEventListener('gestureend', () => { gestureScale = 1; }, {passive: true});
     }
     native(name, ...args) {
         try {

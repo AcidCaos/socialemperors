@@ -2,7 +2,7 @@
 class GameSyncController {
     constructor(player, options) {
         this.player = player;
-        this.clientId = typeof crypto.randomUUID === 'function'
+        this.clientId = (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function')
             ? crypto.randomUUID()
             : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
         this.options = options;
@@ -45,9 +45,17 @@ class GameSyncController {
             this.sync(this.testCash);
         });
         window.addEventListener('offline', () => this.setStatus('error', 'Sin conexión', 'No cierres la partida hasta recuperar la conexión y guardar.'));
+        window.addEventListener('pageshow', event => {
+            if (event.persisted) location.reload();
+        });
         this.button.disabled = true;
         const mobilePolling = window.matchMedia('(max-width: 700px), (pointer: coarse)').matches;
         this.pollTimer = window.setInterval(() => { if (!document.hidden && !this.pending && !this.syncing) this.refreshState(); }, mobilePolling ? 120000 : 90000);
+    }
+    setPlayer(player) {
+        this.player = player;
+        this.flashReady = false;
+        this.updateReadiness();
     }
     updateReadiness() {
         this.ready = this.flashReady && this.initialSaveConfirmed;
