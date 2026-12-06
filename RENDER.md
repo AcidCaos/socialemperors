@@ -4,7 +4,7 @@
 
 1. En Render configura `DATABASE_URL` con la conexión **pooled** de Neon y sus
    parámetros SSL. Conserva una `SECRET_KEY` aleatoria y estable.
-2. Build: `pip install -r requirements.txt`. Start: `sh render-start.sh`.
+2. Build: `pip install -r requirements.txt && python tools/prepare_web_assets.py`. Start: `sh render-start.sh`.
 3. Despliega el último commit. `init_storage.py` crea/migra las tablas de cuentas,
    partidas y diagnósticos sin borrar cuentas ni partidas existentes.
 4. Abre `/register`, crea una cuenta y comprueba que puedes volver a entrar.
@@ -176,9 +176,11 @@ Ruffle 0.8.0 se incluye en `static/vendor/ruffle/0.8.0`, con sus licencias y
 hashes. No depende de un CDN para arrancar. El paso de compilación genera gzip
 para JS/WASM antes del arranque; así el inicio en Render, Azure o Docker no
 consume CPU comprimiendo estos archivos en cada reinicio. El navegador recibe
-WASM de aproximadamente 4,9 MiB en lugar de 14 MiB. Los archivos versionados del
-reproductor se almacenan en caché durante un año; los recursos del juego durante
-una semana, con ETag/304. El loader usa un hash en su URL para actualizarse.
+WASM comprimido cuando ofrece Brotli o gzip. Los archivos del reproductor y
+los recursos del juego con revisión de contenido se almacenan en caché durante
+un año. Las rutas antiguas y los recursos descargados bajo demanda conservan
+ETag y un TTL menor. Consulta [la guía de rendimiento](PERFORMANCE.md) para
+configurar el keep-alive y comprobar las cabeceras.
 
 La configuración JSON traducida se codifica una vez por idioma y worker y se
 transfiere comprimida cuando el navegador acepta gzip. Las respuestas con

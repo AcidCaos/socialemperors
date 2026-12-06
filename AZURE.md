@@ -68,3 +68,6 @@ az webapp restart --resource-group NOMBRE_GRUPO --name NOMBRE_APP
 ```
 
 Después comprueba `/healthz`; debe responder `{"status":"ok","database":"ok"}`. Las variables de App Settings (`DATABASE_URL`, `SECRET_KEY` y credenciales del administrador) permanecen intactas al actualizar la imagen.
+
+Para habilitar Always On, verificar Brotli y gzip o conectar Application
+Insights en el contenedor Linux, consulta [la guía de rendimiento](PERFORMANCE.md).

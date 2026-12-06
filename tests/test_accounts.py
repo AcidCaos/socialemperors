@@ -667,7 +667,8 @@ def test_spanish_tutorial_and_settings_loader_are_served():
     assert {x['id']:x['text'] for x in r.json['localization_strings']}[7]=='Select the villager'
     html=c.get('/play.html').get_data(as_text=True)
     assert 'SELoaderSettings.swf' in html and 'forceScale: true' in html
-    assert '/static/vendor/ruffle/0.8.0/ruffle.js' in html and 'unpkg.com' not in html
+    assert re.search(r'/static/vendor/ruffle/0\.8\.0/(?:build/[a-f0-9]{20}/)?ruffle\.js', html)
+    assert 'unpkg.com' not in html
     assert 'backgroundExecutionMode: "mainThread"' in html
     assert 'settings-dialog' in html and 'No incluida en este cliente' in html
     assert c.get('/static/game-settings.js').status_code==200
@@ -821,6 +822,7 @@ def test_owner_password_change_survives_bootstrap(monkeypatch):
 
 def test_config_compression_reuses_encoding_without_changing_payload():
     import gzip
+    import brotli
     from web_delivery import encoded_config
     c=app.test_client();register(c);uid=user_id(c)
     form=command_form(uid);headers={'Origin':'http://localhost'}
@@ -829,6 +831,9 @@ def test_config_compression_reuses_encoding_without_changing_payload():
     assert zipped.headers['Content-Encoding']=='gzip'
     assert gzip.decompress(zipped.data)==raw.data
     assert len(zipped.data)<len(raw.data)//3
+    br=c.post(GAME_PREFIX+'get_game_config.php',data=form,headers={**headers,'Accept-Encoding':'gzip, br'})
+    assert br.headers['Content-Encoding']=='br'
+    assert brotli.decompress(br.data)==raw.data
     assert encoded_config('en') is encoded_config('en')
     refused=c.post(GAME_PREFIX+'get_game_config.php',data=form,headers={**headers,'Accept-Encoding':'gzip;q=0'})
     assert 'Content-Encoding' not in refused.headers
@@ -878,18 +883,41 @@ def test_command_status_reuses_locked_save_instead_of_reading_payload_twice(monk
     assert response.json['state']['cash'] == read_save(uid)['playerInfo']['cash']
 
 
-def test_vendor_runtime_compression_and_asset_conditional_cache():
+def test_vendor_runtime_compression_and_asset_conditional_cache(monkeypatch):
     import gzip
+    import brotli
     subprocess.run([sys.executable,'tools/prepare_web_assets.py'],check=True)
+    root=Path(__file__).resolve().parent.parent
+    versions=json.loads((root/'build/web-assets.json').read_text())
+    monkeypatch.setattr('server.ASSET_REVISIONS', versions)
     c=app.test_client()
-    path='/static/vendor/ruffle/0.8.0/ruffle_web_bg.QDRSAAAZ.wasm'
+    vendor='/static/vendor/ruffle/0.8.0/'
+    path=vendor+f'build/{versions["ruffle"]}/ruffle_web_bg.QDRSAAAZ.wasm'
     response=c.get(path,headers={'Accept-Encoding':'gzip'})
     assert response.status_code==200 and response.mimetype=='application/wasm'
     assert response.headers['Content-Encoding']=='gzip'
     assert gzip.decompress(response.data)[:4]==b'\x00asm'
     assert 'max-age=31536000' in response.headers['Cache-Control']
+    assert 'immutable' in response.headers['Cache-Control']
+
+    modern=c.get(path,headers={'Accept-Encoding':'gzip, br'})
+    assert modern.headers['Content-Encoding']=='br'
+    assert brotli.decompress(modern.data)[:4]==b'\x00asm'
+    assert int(modern.headers['Content-Length']) < int(response.headers['Content-Length'])
+    assert modern.headers['ETag'] != response.headers['ETag']
+    assert c.get(path,headers={'Accept-Encoding':'br', 'If-None-Match':modern.headers['ETag']}).status_code==304
+    assert c.get(path,headers={'Accept-Encoding':'gzip', 'If-None-Match':modern.headers['ETag']}).status_code==200
+    partial=c.get(path,headers={'Accept-Encoding':'br', 'Range':'bytes=0-3'})
+    assert partial.status_code==206 and partial.data==b'\x00asm'
+    assert 'Content-Encoding' not in partial.headers
+
+    old=c.get(vendor+'build/'+'0'*20+'/ruffle.js?param=1')
+    assert old.status_code==307 and old.headers['Location']==vendor+'ruffle.js?param=1'
+    assert old.headers['Cache-Control']=='no-store'
+    assert 'immutable' not in c.get(vendor+'ruffle.js').headers['Cache-Control']
+
     import hashlib
-    runtime=Path(__file__).resolve().parent.parent/'static/vendor/ruffle/0.8.0'
+    runtime=root/'static/vendor/ruffle/0.8.0'
     manifest=json.loads((runtime/'manifest.json').read_text())
     for name,digest in manifest['sha256'].items():
         assert hashlib.sha256((runtime/name).read_bytes()).hexdigest()==digest
@@ -897,6 +925,11 @@ def test_vendor_runtime_compression_and_asset_conditional_cache():
     asset=c.get(swf);assert asset.status_code==200
     assert c.get(swf,headers={'If-None-Match':asset.headers['ETag']}).status_code==304
     assert 'max-age=604800' in asset.headers['Cache-Control']
+    game_prefix='/default01.static.socialpointgames.com/static/socialempires/'
+    versioned_swf=game_prefix+f'build/{versions["game"]}/fx/p.miniFireball2.swf'
+    compiled=c.get(versioned_swf)
+    assert compiled.data==asset.data
+    assert 'immutable' in compiled.headers['Cache-Control']
 
 
 def test_missing_asset_is_not_fetched_repeatedly(monkeypatch):

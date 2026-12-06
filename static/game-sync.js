@@ -104,7 +104,9 @@ class GameSyncController {
                 this.failed = true;
                 return response;
             }
-            if (isGame && (command || url.pathname.endsWith('/get_player_info.php'))) {
+            // Ruffle already decodes the full player save. Only inspect a copy
+            // during the explicit reload flow whose promise needs that result.
+            if (command || (isGame && this.waiter && url.pathname.endsWith('/get_player_info.php'))) {
                 try {
                     const data = await response.clone().json();
                     if (command && data.result === 'success') {

@@ -11,7 +11,6 @@ import urllib.parse
 import secrets
 import shutil
 import re
-import runpy
 import database
 from web_delivery import cached_file, config_response, compress_json_response, asset_lock, recently_missing, remember_missing
 if os.name == 'nt':
@@ -44,20 +43,22 @@ with open(os.path.join(ASSETS_DIR, 'flash', 'SELoaderSettings.swf'), 'rb') as lo
 host = os.environ.get('HOST', '127.0.0.1')
 port = int(os.environ.get('PORT', '5050'))
 
-# Ruffle's WebAssembly is ~14 MB uncompressed. Build the gzip copies here too,
-# for hosts that start the app without render-start.sh.
-prepare_assets = os.path.join(BASE_DIR, 'tools', 'prepare_web_assets.py')
-if os.path.isfile(prepare_assets):
-    try:
-        runpy.run_path(prepare_assets)
-    except OSError as error:
-        print(" * Compressed assets unavailable:", error)
+STATIC_DIR = os.path.join(BASE_DIR, 'static')
+GAME_ASSETS_ROOT = '/default01.static.socialpointgames.com/static/socialempires/'
+RUFFLE_ROOT = '/static/vendor/ruffle/0.8.0/'
+RUFFLE_DIR = os.path.join(STATIC_DIR, 'vendor', 'ruffle', '0.8.0')
+
+try:
+    with open(os.path.join(BASE_DIR, 'build', 'web-assets.json'), encoding='utf-8') as manifest:
+        ASSET_REVISIONS = json.load(manifest)
+except (OSError, ValueError):
+    ASSET_REVISIONS = {}  # Local development can use unversioned asset URLs.
 
 mimetypes.add_type('application/wasm', '.wasm')
 mimetypes.add_type('application/manifest+json', '.webmanifest')
 mimetypes.add_type('application/x-shockwave-flash', '.swf')
 
-app = Flask(__name__, template_folder=TEMPLATES_DIR)
+app = Flask(__name__, template_folder=TEMPLATES_DIR, static_folder=None)
 if os.environ.get("RENDER") and not os.environ.get("SECRET_KEY"):
     raise RuntimeError("SECRET_KEY must be set in Render")
 app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
@@ -73,7 +74,20 @@ setup_game_settings(app)
 @app.context_processor
 def public_urls():
     # Render supplies its public HTTPS URL; local runs use the request origin.
-    return {"LOADER_REVISION": LOADER_REVISION, "SERVER_URL": (os.environ.get("RENDER_EXTERNAL_URL") or request.url_root).rstrip("/")}
+    def build_root(root, name):
+        revision = ASSET_REVISIONS.get(name)
+        return root + f'build/{revision}/' if revision else root
+
+    return {"LOADER_REVISION": LOADER_REVISION,
+            "SERVER_URL": (os.environ.get("RENDER_EXTERNAL_URL") or request.url_root).rstrip("/"),
+            "GAME_ASSET_ROOT": build_root(GAME_ASSETS_ROOT, 'game'),
+            "RUFFLE_ROOT": build_root(RUFFLE_ROOT, 'ruffle')}
+
+@app.get("/livez")
+def livez():
+    """Check that Gunicorn can serve HTTP without touching sessions or PostgreSQL."""
+    return '', 204, {'Cache-Control': 'no-store'}
+
 
 @app.get("/healthz")
 def healthz():
@@ -165,37 +179,45 @@ def service_worker():
 
 @app.route("/img/<path:path>")
 def images(path):
-    return send_from_directory(TEMPLATES_DIR + "/img", path)
+    return cached_file(os.path.join(TEMPLATES_DIR, 'img'), path)
 
 @app.route("/css/<path:path>")
 def css(path):
-    return send_from_directory(TEMPLATES_DIR + "/css", path)
+    return cached_file(os.path.join(TEMPLATES_DIR, 'css'), path, max_age=None)
+
+
+@app.get('/static/<path:path>')
+def static(path):
+    return cached_file(STATIC_DIR, path, max_age=None)
 
 ## GAME STATIC
 
 
-@app.route("/default01.static.socialpointgames.com/static/socialempires/swf/05122012_projectiles.swf")
-def similar_05122012_projectiles():
-    return cached_file(ASSETS_DIR + "/swf", "20130417_projectiles.swf")
+GAME_ASSET_ALIASES = {
+    'swf/05122012_projectiles.swf': 'swf/20130417_projectiles.swf',
+    'swf/05122012_magicParticles.swf': 'swf/20131010_magicParticles.swf',
+    'swf/05122012_dynamic.swf': 'swf/120608_dynamic.swf',
+}
 
-@app.route("/default01.static.socialpointgames.com/static/socialempires/swf/05122012_magicParticles.swf")
-def similar_05122012_magicParticles():
-    return cached_file(ASSETS_DIR + "/swf", "20131010_magicParticles.swf")
 
-@app.route("/default01.static.socialpointgames.com/static/socialempires/swf/05122012_dynamic.swf")
-def similar_05122012_dynamic():
-    return cached_file(ASSETS_DIR + "/swf", "120608_dynamic.swf")
-
-@app.route("/default01.static.socialpointgames.com/static/socialempires/<path:path>")
+@app.get(GAME_ASSETS_ROOT + '<path:path>')
 def static_assets_loader(path):
+    return game_asset(path)
+
+
+def game_asset(path, revision=None):
+    # Alias assignments may change independently of the asset files.
+    if path in GAME_ASSET_ALIASES:
+        revision = None
+    path = GAME_ASSET_ALIASES.get(path, path)
     # Keep all user-supplied paths inside the assets/cache directories.
     asset = safe_join(ASSETS_DIR, path)
     cache_dir = os.path.join(BASE_DIR, 'download_assets', 'assets')
     cached = safe_join(cache_dir, path)
-    if asset is None or cached is None:
+    if asset is None or cached is None or path.endswith(('.gz', '.br')):
         abort(404)
     if os.path.isfile(asset):
-        return cached_file(ASSETS_DIR, path)
+        return cached_file(ASSETS_DIR, path, revision=revision)
     if recently_missing(path):
         abort(404)
     with asset_lock(path):
@@ -225,9 +247,34 @@ def static_assets_loader(path):
     return cached_file(cache_dir, path)
 
 
-@app.get('/static/vendor/ruffle/0.8.0/<path:path>')
+def redirect_old_asset(root, path, revision):
+    if not re.fullmatch(r'[a-f0-9]{20}', revision) or safe_join('.', path) is None:
+        abort(404)
+    url = root + urllib.parse.quote(path, safe='/')
+    if request.query_string:
+        url += '?' + urllib.parse.quote_from_bytes(request.query_string, safe='&=%+;/?:@,')
+    response = redirect(url, code=307)
+    response.cache_control.no_store = True
+    return response
+
+
+@app.get(GAME_ASSETS_ROOT + 'build/<revision>/<path:path>')
+def versioned_game_asset(revision, path):
+    if revision != ASSET_REVISIONS.get('game'):
+        return redirect_old_asset(GAME_ASSETS_ROOT, path, revision)
+    return game_asset(path, revision=revision)
+
+
+@app.get(RUFFLE_ROOT + '<path:path>')
 def ruffle_runtime(path):
-    return cached_file(os.path.join(app.static_folder, 'vendor/ruffle/0.8.0'), path, max_age=31536000)
+    return cached_file(RUFFLE_DIR, path)
+
+
+@app.get(RUFFLE_ROOT + 'build/<revision>/<path:path>')
+def versioned_ruffle_runtime(revision, path):
+    if revision != ASSET_REVISIONS.get('ruffle'):
+        return redirect_old_asset(RUFFLE_ROOT, path, revision)
+    return cached_file(RUFFLE_DIR, path, revision=revision)
 
 ## GAME DYNAMIC
 

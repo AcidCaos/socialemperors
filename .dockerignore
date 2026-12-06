@@ -7,3 +7,6 @@ saves
 download_assets
 tests
 requirements-dev.txt
+build/web-assets.json
+**/*.gz
+**/*.br

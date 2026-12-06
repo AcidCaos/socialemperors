@@ -1,0 +1,10 @@
+name = "socialempires-render-keepalive"
+main = "worker.js"
+compatibility_date = "2025-04-01"
+workers_dev = false
+
+[vars]
+RENDER_LIVENESS_URL = "https://socialempires-wdxn.onrender.com/livez"
+
+[triggers]
+crons = ["*/10 * * * *"]

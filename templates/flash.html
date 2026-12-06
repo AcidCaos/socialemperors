@@ -7,10 +7,10 @@
     <link rel="stylesheet" href="/static/flash-layout.css">
 </head>
 <body class="game-page legacy-flash-page">
-{% set flash_root = SERVER_URL ~ '/default01.static.socialpointgames.com/static/socialempires/flash/' %}
+{% set static_url = SERVER_URL ~ GAME_ASSET_ROOT %}
+{% set flash_root = static_url ~ 'flash/' %}
 {% set loader_url = flash_root ~ 'SELoaderSettings.swf' %}
 {% set game_url = flash_root ~ GAMEVERSION %}
-{% set static_url = SERVER_URL ~ '/default01.static.socialpointgames.com/static/socialempires/' %}
 {% set dynamic_url = SERVER_URL ~ '/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/' %}
 {% set movie_url = loader_url ~ '?' ~ {'v': LOADER_REVISION, 'swftoload': game_url}|urlencode %}
 {% set flashvars = {

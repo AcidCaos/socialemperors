@@ -1,0 +1,2 @@
+azure-monitor-opentelemetry>=1.8,<2
+opentelemetry-instrumentation-psycopg>=0.54b1,<1

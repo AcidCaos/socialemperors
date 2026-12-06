@@ -13,12 +13,24 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="stylesheet" href="/css/app.css?v=5">
     <link rel="stylesheet" href="/static/game-settings.css?v=4">
-    <script>window.RufflePlayer = {config: {polyfills: false, allowFullscreen: true}};</script>
+    <script>
+        const override = new URLSearchParams(window.location.search).get('renderer');
+        window.RufflePlayer = {config: {
+            publicPath: {{ RUFFLE_ROOT | default('/static/vendor/ruffle/0.8.0/') | tojson }},
+            polyfills: false,
+            allowFullscreen: true,
+            preferredRenderer: override === 'webgl' || override === 'webgpu'
+                ? override : (window.isSecureContext && navigator.gpu ? 'webgpu' : 'webgl'),
+            requireGpuRenderer: true,
+            maxDevicePixelRatio: 2,
+            logLevel: 'error'
+        }};
+    </script>
     <script defer src="/static/game-settings.js?v=5"></script>
     <script defer src="/static/game-viewport.js?v=5"></script>
     <script defer src="/static/game-capture.js?v=4"></script>
-    <script defer src="/static/game-sync.js?v=4"></script>
-    <script defer src="/static/vendor/ruffle/0.8.0/ruffle.js"></script>
+    <script defer src="/static/game-sync.js?v=5"></script>
+    <script defer src="{{ RUFFLE_ROOT | default('/static/vendor/ruffle/0.8.0/') }}ruffle.js"></script>
 </head>
 <body class="game-page ruffle-game-page">
 <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js', {scope: '/'}).catch(() => {});</script>
@@ -84,12 +96,16 @@
             const gameError = document.getElementById("game-error");
             function showGameError(error) {
                 console.error("Ruffle could not load the game", error);
+                const detail = /GPU_RENDERER_REQUIRED|Unable to create renderer/.test(String(error))
+                    ? 'No se pudo iniciar WebGPU ni WebGL. Habilita la aceleración gráfica en tu navegador y recarga la página.'
+                    : 'No se pudo cargar el juego. Recarga la página para volver a intentarlo.';
+                window.gameSync?.setStatus('error', 'Juego no disponible', detail);
                 gameError.hidden = false;
-                gameError.textContent = "No se pudo cargar el juego. Recarga la página o revisa la consola del navegador.";
+                gameError.textContent = detail;
             }
             try {
                 const baseUrl = (window.location && window.location.origin) ? window.location.origin : {{ SERVER_URL | tojson }};
-                const staticUrl = baseUrl + "/default01.static.socialpointgames.com/static/socialempires/";
+                const staticUrl = baseUrl + {{ GAME_ASSET_ROOT | default('/default01.static.socialpointgames.com/static/socialempires/') | tojson }};
                 const gameVersion = {{ GAMEVERSION | tojson }};
                 const ruffleHost = document.getElementById("ruffle");
                 const playerConfig = {
@@ -97,14 +113,13 @@
                     backgroundColor: "#669C2C",
                     allowFullscreen: true,
                     quality: {{ preferences.quality | tojson }},
-                    logLevel: "warn",
                     backgroundExecutionMode: "mainThread",
                     urlRewriteRules: [[/^https?:\/\/graph\.facebook\.com\/[^/?]+\/picture(?:\?.*)?$/, baseUrl + "/img/profile/1025.png"]],
                     allowScriptAccess: true,
                     autoplay: "on",
                     scale: "showAll",
                     forceScale: true,
-                    letterbox: "on",
+                    letterbox: "fullscreen",
                     parameters: {
                         spdebug: "notnull",
                         brk: "0",
@@ -125,58 +140,28 @@
                         forceQuestReload: "0"
                     }
                 };
-                function mountPlayer(preferredRenderer) {
-                    const source = window.RufflePlayer && typeof window.RufflePlayer.newest === "function"
-                        ? window.RufflePlayer.newest() : null;
-                    if (!source) {
-                        throw new Error("Ruffle runtime unavailable");
-                    }
-                    const player = source.createPlayer();
-                    window.socialEmpiresPlayer = player;
-                    player.style.cssText = "width: 100%; height: 100%; background-color: #669C2C;";
-                    ruffleHost.textContent = "";
-                    ruffleHost.appendChild(player);
-                    player.addEventListener("loadeddata", () => {
-                        const canvas = player.shadowRoot && player.shadowRoot.querySelector("canvas");
-                        if (canvas) {
-                            canvas.addEventListener("webglcontextlost", event => event.preventDefault());
-                        }
-                    });
-                    if (!window.gameSync) {
-                        window.gameSync = new GameSyncController(player, {
-                            userId: {{ save_info.userid | tojson }}, csrf: {{ csrf_token() | tojson }},
-                            generation: {{ current_account.game_generation | tojson }}, testCash: {{ (current_account.test_cash != 0) | tojson }},
-                            gamePrefix: '/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/'
-                        });
-                        window.gameSync.refreshState();
-                    } else {
-                        window.gameSync.setPlayer(player);
-                    }
-                    if (!window.gameSettings) {
-                        window.gameSettings = new GameSettingsController(player, {
-                            csrf: {{ csrf_token() | tojson }}, preferences: {{ preferences | tojson }}
-                        });
-                    } else {
-                        window.gameSettings.setPlayer(player);
-                    }
-                    if (!window.gameViewport) {
-                        window.gameViewport = new GameViewport(document.getElementById('game-frame'));
-                    }
-                    const options = preferredRenderer ? {...playerConfig, preferredRenderer} : playerConfig;
-                    player.load(options).catch(error => {
-                        if (preferredRenderer !== "canvas") {
-                            console.warn("Hardware renderer failed; falling back to canvas renderer", error);
-                            try {
-                                mountPlayer("canvas");
-                            } catch (fallbackError) {
-                                showGameError(fallbackError);
-                            }
-                            return;
-                        }
-                        showGameError(error);
-                    });
+                const source = window.RufflePlayer.newest?.();
+                if (!source) {
+                    throw new Error("Ruffle runtime unavailable");
                 }
-                mountPlayer();
+                const player = source.createPlayer();
+                window.socialEmpiresPlayer = player;
+                ruffleHost.appendChild(player);
+                player.addEventListener('rufflerendererunavailable', () => showGameError(new Error('GPU_RENDERER_REQUIRED')));
+                player.addEventListener('loadeddata', () => {
+                    const canvas = player.shadowRoot?.querySelector('canvas');
+                    canvas?.addEventListener('webglcontextlost', event => event.preventDefault(), {once: true});
+                });
+                window.gameSync = new GameSyncController(player, {
+                    userId: {{ save_info.userid | tojson }}, csrf: {{ csrf_token() | tojson }},
+                    generation: {{ current_account.game_generation | tojson }}, testCash: {{ (current_account.test_cash != 0) | tojson }},
+                    gamePrefix: '/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvempires/'
+                });
+                window.gameSettings = new GameSettingsController(player, {
+                    csrf: {{ csrf_token() | tojson }}, preferences: {{ preferences | tojson }}
+                });
+                window.gameViewport = new GameViewport(document.getElementById('game-frame'));
+                player.load(playerConfig).catch(showGameError);
             } catch (error) {
                 showGameError(error);
             }

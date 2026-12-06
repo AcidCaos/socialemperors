@@ -13,5 +13,6 @@ Include/
 Lib/
 Scripts/
 pyvenv.cfg
-# Rebuilt at startup; never commit gzip companions.
+# Generated during the web build.
 *.gz
+*.br

@@ -250,6 +250,19 @@ def test_browser_controllers_handle_legacy_and_modern_apis_in_node():
             sync.setPlayer(nextPlayer);
             assert.equal(sync.player, nextPlayer);
 
+            let playerSaveCopies = 0;
+            sync.originalFetch = async () => ({ok: true, clone() {
+                playerSaveCopies++;
+                return {json: async () => ({playerInfo: {pid: 'u1'}})};
+            }});
+            await sync.observeFetch(sync.options.gamePrefix + 'get_player_info.php');
+            assert.equal(playerSaveCopies, 0);
+            let reloadResolved = false;
+            sync.waiter = {resolve() { reloadResolved = true; }};
+            await sync.observeFetch(sync.options.gamePrefix + 'get_player_info.php');
+            assert.equal(playerSaveCopies, 1);
+            assert.equal(reloadResolved, true);
+
             // 3. GameSettingsController handles dialog fallback, trackpad ctrl+wheel, and Safari gesturechange
             const settings = new context.window.GameSettingsController(player, {
                 csrf: 'c1',
