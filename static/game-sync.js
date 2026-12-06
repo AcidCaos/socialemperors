@@ -242,3 +242,48 @@ class GameSyncController {
     }
 }
 window.GameSyncController = GameSyncController;
+
+
+;(function installResilientNetworkLayer() {
+  if (window.__RESILIENT_SYNC_INSTALLED__) return;
+  window.__RESILIENT_SYNC_INSTALLED__ = true;
+  const PROTECTED = ["/command.php", "/get_player_info.php", "/get_game_config.php"];
+  const RETRYABLE = new Set([408, 425, 429, 500, 502, 503, 504]);
+  const originalFetch = window.fetch.bind(window);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  async function keepAlive() {
+    try {
+      const r = await originalFetch("/api/ping", { credentials: "same-origin", cache: "no-store" });
+      if (!r.ok) return;
+      const d = await r.json().catch(() => null);
+      if (d && d.game_generation) window.__GAME_GENERATION__ = String(d.game_generation);
+    } catch (_) {}
+  }
+
+  window.fetch = async function (input, init = {}) {
+    const url = typeof input === "string" ? input : (input && input.url) || "";
+    if (!PROTECTED.some((p) => url.includes(p))) return originalFetch(input, init);
+
+    for (let attempt = 0; attempt <= 5; attempt++) {
+      try {
+        const headers = new Headers(init.headers || {});
+        if (window.__GAME_GENERATION__ && !headers.has("X-Game-Generation")) {
+          headers.set("X-Game-Generation", window.__GAME_GENERATION__);
+        }
+        const res = await originalFetch(input, { ...init, headers, credentials: "same-origin" });
+        if (res.status === 409 && attempt < 5) {
+          await keepAlive();
+          await sleep(400);
+          continue;
+        }
+        if (!RETRYABLE.has(res.status) || attempt === 5) return res;
+      } catch (err) {
+        if (attempt === 5) throw err;
+      }
+      await sleep(Math.min(8000, 400 * Math.pow(2, attempt) + Math.floor(Math.random() * 200)));
+    }
+  };
+
+  setInterval(() => { if (document.visibilityState === "visible") keepAlive(); }, 25000);
+})();

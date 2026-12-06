@@ -439,3 +439,14 @@ if __name__ == '__main__':
     sys.modules.setdefault('server', sys.modules[__name__])
     bootstrap_admin()
     app.run(host=host, port=port, debug=False)
+
+
+# --- Estabilidad global + API de amigos/ataques ---
+from social_api import social_bp
+app.register_blueprint(social_bp)
+
+@app.errorhandler(Exception)
+def handle_unexpected_server_error(exc):
+    if (request.path or "").endswith(".php"):
+        return jsonify({"result": "retry", "error": "server_busy"}), 503
+    return jsonify({"ok": False, "error": "internal_error"}), 500
