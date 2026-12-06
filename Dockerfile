@@ -8,7 +8,7 @@ WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
-RUN chmod +x render-start.sh
+RUN python tools/prepare_web_assets.py && chmod +x render-start.sh
 
 EXPOSE 8000
 CMD ["./render-start.sh"]

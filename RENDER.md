@@ -173,8 +173,9 @@ apagar juntas con **Desactivar efectos visuales**.
 ## Entrega de recursos y rendimiento
 
 Ruffle 0.8.0 se incluye en `static/vendor/ruffle/0.8.0`, con sus licencias y
-hashes. No depende de un CDN para arrancar. `render-start.sh` ejecuta
-`tools/prepare_web_assets.py` para crear gzip de JS/WASM; el navegador recibe
+hashes. No depende de un CDN para arrancar. El paso de compilación genera gzip
+para JS/WASM antes del arranque; así el inicio en Render, Azure o Docker no
+consume CPU comprimiendo estos archivos en cada reinicio. El navegador recibe
 WASM de aproximadamente 4,9 MiB en lugar de 14 MiB. Los archivos versionados del
 reproductor se almacenan en caché durante un año; los recursos del juego durante
 una semana, con ETag/304. El loader usa un hash en su URL para actualizarse.

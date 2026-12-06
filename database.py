@@ -174,7 +174,9 @@ def write_save(user_id, payload):
     execute(request_connection(), '''INSERT INTO game_saves (user_id, payload)
         VALUES (%s, %s) ON CONFLICT (user_id) DO UPDATE
         SET payload=excluded.payload, updated_at=CURRENT_TIMESTAMP, save_version=game_saves.save_version+1''',
-        (user_id, json.dumps(payload)))
+        # Saves can contain thousands of map objects. Compact JSON avoids
+        # spending CPU and database bandwidth on whitespace and escaped UTF-8.
+        (user_id, json.dumps(payload, separators=(',', ':'), ensure_ascii=False)))
 
 
 def account_by_username(username):
@@ -239,17 +241,36 @@ def update_email(user_id, email):
 
 
 def save_status(user_id):
-    row = execute(request_connection(), """SELECT payload, updated_at, save_version,
-        last_command_at, last_command_size FROM game_saves WHERE user_id=%s""", (user_id,)).fetchone()
+    # command_response() already locked and decoded this player's full save.
+    # Re-reading and decoding its potentially huge JSON just to return cash and
+    # tutorial status was adding a second full database transfer per command.
+    cache = g.get('game_saves', {})
+    cached = user_id in cache
+    payload = cache.get(user_id) if cached else None
+    if cached and payload is None:
+        return None
+    fields = 'updated_at, save_version, last_command_at, last_command_size'
+    if cached:
+        row = execute(request_connection(), f'SELECT {fields} FROM game_saves WHERE user_id=%s',
+                      (user_id,)).fetchone()
+    else:
+        row = execute(request_connection(), f'SELECT payload, {fields} FROM game_saves WHERE user_id=%s',
+                      (user_id,)).fetchone()
     if not row:
         return None
-    payload = json.loads(row[0])
-    account = account_by_id(user_id)
+    if not cached:
+        payload = json.loads(row[0])
+        metadata = row[1:]
+    else:
+        metadata = row
+    account = g.get('current_account')
+    if not account or account.get('user_id') != user_id:
+        account = account_by_id(user_id)
     return {'tutorial_step': int(payload['playerInfo'].get('tutorial_step', 0)),
             'tutorial_completed': bool(int(payload['playerInfo'].get('completed_tutorial', 0))),
-            'cash': int(payload['playerInfo']['cash']), 'saved_at': str(row[1]),
-            'version': row[2], 'last_command_at': str(row[3]) if row[3] else None,
-            'last_command_size': row[4], 'test_cash': bool(account['test_cash'])}
+            'cash': int(payload['playerInfo']['cash']), 'saved_at': str(metadata[0]),
+            'version': metadata[1], 'last_command_at': str(metadata[2]) if metadata[2] else None,
+            'last_command_size': metadata[3], 'test_cash': bool(account['test_cash'])}
 
 
 def mark_command(user_id, size):

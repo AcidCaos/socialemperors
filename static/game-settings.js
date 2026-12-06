@@ -213,7 +213,10 @@ class GameSettingsController {
             this.appliedAfterReady = Boolean(window.gameSync?.ready && this.applied);
         }
         document.getElementById('tutorial-help').hidden = !(window.gameSync?.ready && state.tutorial && (state.step === 3 || state.step === 2 && state.maxPopulation > 0 && state.population >= state.maxPopulation));
-        const battle = this.native('readBattleState');
+        // The battle bridge only needs polling while the Flash client is in an
+        // attack map. Avoid crossing ExternalInterface on every settings tick
+        // during ordinary village play.
+        const battle = state.mode === 3 ? this.native('readBattleState') : null;
         document.getElementById('battle-help').hidden = !battle?.active;
         document.getElementById('battle-order').disabled = !battle?.canOrder;
         document.getElementById('apply-language').disabled = !window.gameSync?.ready;

@@ -858,6 +858,26 @@ def test_large_player_save_is_gzipped_for_faster_game_load():
     assert len(compressed.data) < len(plain.data) // 5
 
 
+def test_command_status_reuses_locked_save_instead_of_reading_payload_twice(monkeypatch):
+    c = app.test_client()
+    register(c)
+    uid = user_id(c)
+    statements = []
+    execute = database.execute
+
+    def record_sql(conn, sql, params=()):
+        statements.append(sql)
+        return execute(conn, sql, params)
+
+    monkeypatch.setattr(database, 'execute', record_sql)
+    response = c.post(GAME_PREFIX + 'command.php', data=command_form(uid),
+                      headers={'Origin': 'http://localhost'})
+    assert response.status_code == 200
+    payload_reads = [sql for sql in statements if 'SELECT payload FROM game_saves' in sql]
+    assert len(payload_reads) == 1  # lock_session() loads once; status reads metadata only.
+    assert response.json['state']['cash'] == read_save(uid)['playerInfo']['cash']
+
+
 def test_vendor_runtime_compression_and_asset_conditional_cache():
     import gzip
     subprocess.run([sys.executable,'tools/prepare_web_assets.py'],check=True)

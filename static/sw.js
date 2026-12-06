@@ -1,8 +1,8 @@
-const SHELL = 'social-empires-shell-v5';
+const SHELL = 'social-empires-shell-v6';
 const SHELL_ASSETS = [
   '/css/app.css?v=5',
   '/static/game-settings.css?v=4',
-  '/static/game-settings.js?v=4',
+  '/static/game-settings.js?v=5',
   '/static/game-viewport.js?v=5',
   '/static/game-capture.js?v=4',
   '/static/game-sync.js?v=4',

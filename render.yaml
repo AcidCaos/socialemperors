@@ -3,7 +3,7 @@ services:
     name: socialempires
     runtime: python
     plan: free
-    buildCommand: pip install -r requirements.txt
+    buildCommand: pip install -r requirements.txt && python tools/prepare_web_assets.py
     startCommand: sh render-start.sh
     healthCheckPath: /healthz
     envVars:
