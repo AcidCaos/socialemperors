@@ -55,6 +55,12 @@ jobs:
           mkdir -p "$RUNNER_TEMP/node" && cd "$RUNNER_TEMP/node" && npm init -y >/dev/null && npm install --silent playwright@1.63.0
           echo "NODE_PATH=$RUNNER_TEMP/node/node_modules" >> "$GITHUB_ENV"
           if [ -n "$INSTALL" ]; then npx playwright install --with-deps "$INSTALL"; fi
+      - name: Tarjeta de sonido virtual   # Sin ella Firefox avisa de que no puede reproducir la música.
+        if: matrix.browser == 'firefox'
+        run: |
+          sudo apt-get install -y -qq pulseaudio pulseaudio-utils
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=virtual
       - name: Servidor de pruebas (Gunicorn, SQLite)
         env:
           SECRET_KEY: solo-ci

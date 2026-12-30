@@ -16,8 +16,8 @@ export function setSession(data) {
   state.generation = data.generation ?? null;
 }
 
-async function request(path, body, { retries = 2 } = {}) {
-  const options = { credentials: 'same-origin', headers: { Accept: 'application/json' } };
+async function request(path, body, { retries = 2, keepalive = false } = {}) {
+  const options = { keepalive, credentials: 'same-origin', headers: { Accept: 'application/json' } };
   if (body !== undefined) {
     options.method = 'POST';
     options.headers['Content-Type'] = 'application/json';
@@ -87,7 +87,8 @@ export function moveUnits(collect) {
   const id = uuid();
   return serial(() => {
     const moves = collect();
-    return moves.length ? request('/api/game-save/move', { moves, request: id }) : null;
+    // `keepalive`: la petición termina aunque el jugador cierre la pestaña en ese momento.
+    return moves.length ? request('/api/game-save/move', { moves, request: id }, { keepalive: true }) : null;
   });
 }
 export const startSkirmish = body => serial(() => request('/api/html5/skirmish/start',

@@ -102,6 +102,21 @@ class Tester {
     await this.until(wanted => window.socialEmpires.app.home.objective?.id !== wanted, id);
   }
 
+  // Las piezas fijas de la pantalla caben enteras, no se pisan y usan las fuentes del juego.
+  async layout(name) {
+    const wrong = await this.state(async () => {
+      await document.fonts.ready;
+      const boxes = ['level', 'resources', 'open-settings', 'objective', 'tools', 'minimap'].map(id => [id, document.getElementById(id).getBoundingClientRect()]).filter(([, box]) => box.width);
+      const found = boxes.filter(([, box]) => box.left < 0 || box.top < 0 || box.right > innerWidth + 1 || box.bottom > innerHeight + 1).map(([id]) => `${id} se sale`);
+      boxes.forEach(([a, one], index) => boxes.slice(index + 1).forEach(([b, two]) => {
+        if (one.left < two.right && two.left < one.right && one.top < two.bottom && two.top < one.bottom) found.push(`${a} pisa ${b}`);
+      }));
+      for (const font of ['Inter Variable', 'Bricolage']) if (![...document.fonts].some(face => face.family.replace(/["']/g, '') === font && face.status === 'loaded')) found.push(`falta la fuente ${font}`);
+      return found;
+    });
+    check(!wrong.length, `interfaz ordenada en ${name} ${wrong.join(', ')}`);
+  }
+
   fps(seconds = 2) {
     return this.state(time => new Promise(resolve => {
       const gaps = [];
@@ -130,6 +145,11 @@ const flows = {
     check(await t.state(() => { const {engine}=window.socialEmpires; const tree=engine.world.entities.find(entity => entity.item.img === 'arbol1'); return new Set([0, .1, .2, .3, 1].map(at => engine.placement(tree, at).frame.join())).size; }) === 1, 'los árboles no parpadean');
     check(await t.count(26) === 1, 'registro desde /play.html y entrada directa al imperio');
     await t.shot('02-imperio');
+    for (const [width, height] of [[820, 1100], [1024, 700], [1920, 1080], [1366, 768]]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForTimeout(150);
+      await t.layout(`${width}×${height}`);
+    }
 
     await t.click({ id: 26 });
     await page.locator('[data-action="train"]').click();
@@ -417,6 +437,12 @@ const flows = {
     const { page } = t;
     await t.register();
     await t.shot('12-movil');
+    await t.layout('móvil');
+    await page.setViewportSize({ width: 780, height: 390 });
+    await page.waitForTimeout(200);
+    await t.layout('móvil apaisado');
+    await page.setViewportSize({ width: 390, height: 780 });
+    await page.waitForTimeout(200);
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'en móvil no hay desbordamiento horizontal');
     await page.locator('[data-tool="shop"]').tap();
     await t.shot('13-movil-tienda');
