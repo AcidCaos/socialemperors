@@ -1,0 +1,98 @@
+// Comunicación con el servidor. Toda acción lleva CSRF y un identificador único,
+// así un reintento tras un corte de red nunca cobra dos veces.
+
+const state = { csrf: '', generation: null };
+
+export class ApiError extends Error {
+  constructor(code, message, status = 0) {
+    super(message);
+    this.code = code;
+    this.status = status;
+  }
+}
+
+export function setSession(data) {
+  state.csrf = data.csrf || state.csrf;
+  state.generation = data.generation ?? null;
+}
+
+async function request(path, body, { retries = 2 } = {}) {
+  const options = { credentials: 'same-origin', headers: { Accept: 'application/json' } };
+  if (body !== undefined) {
+    options.method = 'POST';
+    options.headers['Content-Type'] = 'application/json';
+    options.headers['X-CSRF-Token'] = state.csrf;
+    if (state.generation !== null) options.headers['X-Game-Generation'] = String(state.generation);
+    options.body = JSON.stringify(body);
+  }
+  for (let attempt = 0; ; attempt += 1) {
+    let response;
+    try {
+      response = await fetch(path, options);
+    } catch {
+      if (attempt < retries) {
+        await new Promise(resolve => setTimeout(resolve, 500 * 2 ** attempt));
+        continue;
+      }
+      throw new ApiError('offline', 'No hay conexión con el servidor. Inténtalo de nuevo.');
+    }
+    if ([502, 503, 504].includes(response.status) && attempt < retries) {
+      await new Promise(resolve => setTimeout(resolve, 700 * 2 ** attempt));
+      continue;
+    }
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data) {
+      throw new ApiError(data?.error || `http_${response.status}`,
+        data?.message || 'El servidor no pudo completar la acción.', response.status);
+    }
+    return data;
+  }
+}
+
+const uuid = () => (crypto.randomUUID ? crypto.randomUUID()
+  : Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join(''));
+
+// Las acciones se envían de una en una: cada una parte del estado que dejó la anterior.
+let tail = Promise.resolve();
+let pending = 0;
+function serial(task) {
+  pending += 1;
+  const run = tail.then(task, task).finally(() => { pending -= 1; });
+  tail = run.catch(() => {});
+  return run;
+}
+
+export const busy = () => pending > 0;
+export const session = () => request('/api/html5/session');
+export const login = fields => request('/api/html5/login', fields, { retries: 0 });
+export const register = fields => request('/api/html5/register', fields, { retries: 0 });
+export const logout = () => request('/api/html5/logout', {});
+export const catalog = () => request('/api/html5/catalog');
+export const config = () => request('/api/html5/config');
+export const gameSave = () => serial(() => request('/api/game-save'));
+export const village = pid => request(`/api/html5/village/${encodeURIComponent(pid)}`);
+export const skirmishes = () => request('/api/html5/skirmishes');
+export const savePreferences = values => request('/api/preferences', values);
+
+// `args` puede ser una función: se evalúa al enviar, con las posiciones ya al día.
+// Devolver null cancela la acción (por ejemplo, si la unidad murió mientras esperaba).
+export function command(cmd, args = {}) {
+  const id = uuid();
+  return serial(() => {
+    const values = typeof args === 'function' ? args() : args;
+    return values === null ? null : request('/api/html5/command', { cmd, args: values, request: id });
+  });
+}
+export function moveUnits(collect) {
+  const id = uuid();
+  return serial(() => {
+    const moves = collect();
+    return moves.length ? request('/api/game-save/move', { moves, request: id }) : null;
+  });
+}
+export const startSkirmish = body => serial(() => request('/api/html5/skirmish/start',
+  { ...(typeof body === 'function' ? body() : body), request: uuid() }));
+export const finishSkirmish = body => {
+  const id = uuid();
+  return serial(() => request('/api/html5/skirmish-reward', { ...body, request: id }, { retries: 4 }));
+};

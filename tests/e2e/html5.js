@@ -1,0 +1,308 @@
+#!/usr/bin/env node
+// Prueba de extremo a extremo en Chromium real, con ratón y toques reales.
+//   node tests/e2e/html5.js [URL] [carpeta de capturas] [--only partida,batalla,vecinos,movil]
+// Crea cuentas nuevas: úsalo contra un servidor de pruebas, no contra producción.
+const { chromium } = require('playwright');
+const args = process.argv.slice(2);
+const only = args.includes('--only') ? args[args.indexOf('--only') + 1].split(',') : null;
+const [base = 'http://127.0.0.1:5050', shots] = args.filter((value, index) => !value.startsWith('--') && args[index - 1] !== '--only');
+const PASSWORD = 'clave-segura-123';
+const problems = [];
+const results = [];
+
+function check(condition, text) {
+  results.push([Boolean(condition), text]);
+  console.log(`${condition ? '  ok  ' : ' FALLO'} ${text}`);
+  if (!condition) throw new Error(text);
+}
+
+class Tester {
+  constructor(context, page, label) { Object.assign(this, { context, page, label }); }
+
+  static async open(browser, label, options = {}) {
+    const context = await browser.newContext({ viewport: { width: 1366, height: 768 }, locale: 'es', ...options });
+    const page = await context.newPage();
+    page.setDefaultTimeout(25000);
+    page.on('console', message => { if (['error', 'warning'].includes(message.type())) problems.push(`${label} consola: ${message.text()}`); });
+    page.on('pageerror', error => problems.push(`${label} excepción: ${error.stack}`));
+    page.on('response', response => { if (response.status() >= 400) problems.push(`${label} HTTP ${response.status()} ${response.url()}`); });
+    page.on('request', request => { if (/ruffle|\.swf/i.test(request.url())) problems.push(`${label} pide Flash: ${request.url()}`); });
+    return new Tester(context, page, label);
+  }
+
+  async shot(name) { if (shots) await this.page.screenshot({ path: `${shots}/${name}.png` }); }
+  state(run, value) { return this.page.evaluate(run, value); }
+  until(run, value, timeout = 25000) { return this.page.waitForFunction(run, value, { timeout, polling: 100 }); }
+
+  async register(path = '/play.html') {
+    const { page } = this;
+    this.user = `e2e${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
+    await page.goto(base + path);
+    await page.locator('#tab-register').click();
+    await page.fill('#username', this.user);
+    await page.fill('#email', `${this.user}@example.com`);
+    await page.fill('#password', PASSWORD);
+    await page.locator('#auth-submit').click();
+    await this.until(() => document.body.dataset.view !== 'auth' || document.getElementById('auth-error').textContent);
+    const refused = await page.locator('#auth-error').textContent();
+    if (refused) throw new Error(`registro rechazado: ${refused}`);
+    await this.playing();
+  }
+
+  playing() { return this.until(() => document.body.dataset.view === 'game'); }
+
+  // Punto de la pantalla de una casilla o entidad; centra la cámara si hace falta.
+  async point(target) {
+    return this.state(async wanted => {
+      const { engine } = window.socialEmpires;
+      const tile = wanted.id === undefined ? wanted : engine.world.entities.find(entity => entity.id === wanted.id && !entity.dead && (!wanted.enemy || entity.side === 1));
+      if (!tile) throw new Error(`no hay ${JSON.stringify(wanted)}`);
+      const lift = tile.unit ? 32 : tile.width ? 27 * tile.height : 14;
+      const at = () => engine.toScreen(54 * (tile.x - tile.y), 27 * (tile.x + tile.y) - lift);
+      const free = spot => spot.x > 0 && spot.y > 0 && spot.x < engine.width && spot.y < engine.height && document.elementFromPoint(spot.x, spot.y) === engine.canvas;
+      if (!free(at())) { engine.center(tile.x, tile.y); await new Promise(resolve => setTimeout(resolve, 60)); }
+      if (!free(at())) { engine.camera.y += 150 / engine.camera.zoom; await new Promise(resolve => setTimeout(resolve, 60)); }
+      return at();
+    }, target);
+  }
+
+  async click(target, options) {
+    const { x, y } = await this.point(target);
+    if (this.touch) await this.page.touchscreen.tap(x, y); else await this.page.mouse.click(x, y, options);
+    await this.page.waitForTimeout(60);
+  }
+
+  async deselect() { await this.page.keyboard.press('Escape'); }
+
+  async buy(id, tab, tile) {
+    const { page } = this;
+    await page.locator('[data-tool="shop"]').click();
+    await page.locator('.tab', { hasText: tab }).click();
+    const before = await this.count(id);
+    await page.locator(`#shop-cards [data-item="${id}"]`).click();
+    await this.click(tile);
+    await this.until(([item, amount]) => window.socialEmpires.engine.world.entities.filter(entity => entity.id === item).length > amount, [id, before]);
+    await page.keyboard.press('Escape');
+  }
+
+  count(id) { return this.state(item => window.socialEmpires.engine.world.entities.filter(entity => entity.id === item && !entity.dead).length, id); }
+  resources() { return this.state(() => ({ ...window.socialEmpires.eco.state.resources })); }
+
+  async claim(id) {
+    await this.until(wanted => window.socialEmpires.game.objective?.id === wanted && document.getElementById('claim'), id);
+    await this.page.locator('#claim').click();
+    await this.until(wanted => window.socialEmpires.game.objective?.id !== wanted, id);
+  }
+
+  fps(seconds = 2) {
+    return this.state(time => new Promise(resolve => {
+      const gaps = [];
+      let last = performance.now();
+      const end = last + time * 1000;
+      const step = now => {
+        gaps.push(now - last);
+        last = now;
+        if (now < end) requestAnimationFrame(step);
+        else { gaps.sort((a, b) => a - b); resolve({ fps: Math.round(1000 / (gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length)), p95: Math.round(gaps[Math.floor(gaps.length * 0.95)]) }); }
+      };
+      requestAnimationFrame(step);
+    }), seconds);
+  }
+}
+
+const flows = {
+  async partida(browser) {
+    const t = await Tester.open(browser, 'partida');
+    const { page } = t;
+    await page.goto(`${base}/play.html`);
+    await page.locator('#auth-submit').click();
+    check(await page.locator('#auth-error').textContent(), 'el login vacío muestra un aviso');
+    await t.shot('01-acceso');
+    await t.register();
+    check(await t.state(() => { const {engine}=window.socialEmpires; const tree=engine.world.entities.find(entity => entity.item.img === 'arbol1'); return new Set([0, .1, .2, .3, 1].map(at => engine.placement(tree, at).frame.join())).size; }) === 1, 'los árboles no parpadean');
+    check(await t.count(26) === 1, 'registro desde /play.html y entrada directa al imperio');
+    await t.shot('02-imperio');
+
+    await t.click({ id: 26 });
+    await page.locator('[data-action="train"]').click();
+    await t.until(() => window.socialEmpires.engine.world.entities.some(entity => entity.id === 500));
+    check((await t.resources()).food === 650, 'entrenar un aldeano cuesta 50 de comida');
+    await t.shot('03-entrenamiento');
+    await t.claim(2);
+    check((await t.resources()).coins === 300, 'el objetivo se cobra una vez y suma 50 de oro');
+
+    const wood = (await t.resources()).wood;
+    await t.buy(10, 'Aldea', { x: 48, y: 57 });
+    check((await t.resources()).wood === wood - 60, 'construir una granja descuenta 60 de madera');
+    await t.claim(7);
+    await t.click({ id: 500 });
+    await t.click({ id: 10 });
+    await t.until(() => window.socialEmpires.home.world.entities.find(entity => entity.id === 10)?.row[6].length === 1);
+    check(await t.count(500) === 0, 'el aldeano camina hasta la granja y entra a trabajar');
+    const planted = Date.now();
+
+    await t.deselect();
+    await t.click({ id: 26 });
+    await page.locator('[data-action="train"]').click();
+    await page.locator('[data-action="train"]').click();
+    await t.until(() => window.socialEmpires.engine.world.entities.filter(entity => entity.id === 500).length === 2);
+    const trees = await t.state(() => window.socialEmpires.engine.world.entities.filter(entity => [19, 20, 21].includes(entity.id)).length);
+    await t.deselect();
+    await t.click({ id: 500 });
+    await page.locator('[data-action="Talar"]').click();
+    await t.until(amount => window.socialEmpires.engine.world.entities.filter(entity => [19, 20, 21].includes(entity.id)).length < amount, trees);
+    check(true, 'talar un árbol lo retira del mapa');
+    await t.shot('04-tala');
+
+    await t.deselect();
+    await t.click({ id: 1 });
+    await page.locator('[data-action="move"]').click();
+    const house = await t.state(() => window.socialEmpires.engine.world.entities.find(entity => entity.id === 1).row.slice(0, 3));
+    await t.click({ x: 58, y: 58 });
+    await t.until(() => window.socialEmpires.engine.world.entities.some(entity => entity.id === 1 && entity.row[1] === 58 && entity.row[2] === 58));
+    check(house[1] !== 58, 'mover una casa la deja en la casilla elegida');
+
+    await page.locator('#empire-name').click();
+    await page.locator('#dialog-body input').fill('Villa Ñandú');
+    await page.keyboard.press('Enter');
+    await t.until(() => document.getElementById('empire-name').textContent === 'Villa Ñandú');
+
+    const food = (await t.resources()).food;
+    await page.waitForTimeout(Math.max(0, 33500 - (Date.now() - planted)));
+    await t.deselect();
+    await t.click({ id: 10 });
+    await t.until(amount => window.socialEmpires.eco.state.resources.food === amount + 15, food);
+    check(true, 'la granja produce y se recoge comida');
+
+    const before = await t.resources();
+    await page.waitForTimeout(4500); // Guardado de posiciones en segundo plano.
+    const layout = () => t.state(() => window.socialEmpires.home.world.entities.filter(entity => !entity.unit).map(entity => entity.row.slice(0, 4).join()).sort().join('|'));
+    const map = await layout();
+    await page.reload();
+    await t.playing();
+    check(await layout() === map, 'tras recargar, el mapa es idéntico');
+    const after = await t.resources();
+    check(['coins', 'stone', 'food', 'cash'].every(key => before[key] <= after[key]) && await page.locator('#empire-name').textContent() === 'Villa Ñandú', 'recursos y nombre persisten');
+
+    await page.locator('#open-settings').click();
+    await page.locator('#logout').click();
+    await page.locator('#auth-form').waitFor();
+    await page.goto(`${base}/html5`);
+    await page.fill('#username', t.user);
+    await page.fill('#password', PASSWORD);
+    await page.keyboard.press('Enter');
+    await t.playing();
+    check(await layout() === map, 'cerrar sesión y entrar por /html5 recupera la misma partida');
+    const speed = await t.fps();
+    check(speed.fps >= 30, `fluidez en el imperio: ${speed.fps} FPS (p95 ${speed.p95} ms)`);
+    await t.context.close();
+  },
+
+  async batalla(browser) {
+    const t = await Tester.open(browser, 'batalla');
+    const { page } = t;
+    await t.register('/html5');
+    await page.locator('[data-tool="battles"]').click();
+    await page.locator('[data-mission="100000006"]').waitFor();
+    await t.shot('05-batallas');
+    check(await page.locator('.mission .thumb').count() >= 8, 'la lista de batallas muestra a los enemigos');
+    await page.locator('[data-mission="100000006"]').click();
+    await page.locator('#start-battle').click();
+    await t.until(() => document.body.dataset.mode === 'battle' && document.body.dataset.view === 'game');
+    const start = await t.state(() => ({ left: window.socialEmpires.battle.left, squad: window.socialEmpires.battle.alive.length }));
+    check(start.squad === 4 && start.left > 3, `escaramuza con ${start.squad} tropas contra ${start.left} enemigos`);
+    await t.shot('06-desembarco');
+    const speed = await t.fps(1.5);
+    check(speed.fps >= 30, `fluidez en batalla: ${speed.fps} FPS (p95 ${speed.p95} ms)`);
+    // Se refuerza la escuadra solo en el navegador: la prueba mide el flujo, no el equilibrio.
+    await t.state(() => window.socialEmpires.battle.squad.forEach(unit => { unit.hp = unit.maxHp = 5000; unit.item = { ...unit.item, attack: 90 }; }));
+    await page.locator('#attack-all').click();
+    const push = setInterval(() => page.locator('#attack-all').click({ timeout: 1000 }).catch(() => {}), 2500);
+    try {
+      await t.until(amount => window.socialEmpires.battle.left < amount, start.left);
+      await t.shot('07-combate');
+      await page.locator('#battle-home').waitFor({ timeout: 50000 });
+    } finally { clearInterval(push); }
+    check((await page.locator('#dialog-title').textContent()) === '¡Victoria!', 'al derrotar a todos se gana la escaramuza');
+    await t.shot('08-victoria');
+    await page.locator('#battle-home').click();
+    await t.until(() => document.body.dataset.mode === 'home' && document.body.dataset.view === 'game');
+    check((await t.resources()).coins >= 1750, 'la recompensa de 1500 de oro llega al imperio');
+    await t.context.close();
+  },
+
+  async vecinos(browser) {
+    const t = await Tester.open(browser, 'vecinos');
+    const { page } = t;
+    await t.register();
+    for (const [index, category] of ['Aldea', 'Defensa', 'Ejército', 'Decoraciones', 'Maravillas', 'Nuevo'].entries()) {
+      await page.locator('[data-tool="shop"]').click();
+      await page.locator('.tab', { hasText: category }).click();
+      if (!index) await t.shot('09-tienda');
+      await page.locator('#dialog-body').evaluate(node => { node.scrollTop = node.scrollHeight; });
+      await page.waitForTimeout(250);
+      const broken = await page.locator('#shop-cards img.thumb').evaluateAll(nodes => nodes.filter(node => node.complete && !node.naturalWidth).length);
+      check(!broken && await page.locator('#shop-cards .card').count() > 0, `tienda: «${category}» sin imágenes rotas`);
+      await page.locator('#dialog-close').click();
+    }
+    await t.click({ id: 512 });
+    const from = await t.state(() => { const [unit] = window.socialEmpires.engine.selection; return [unit.x, unit.y]; });
+    await t.click({ x: 47, y: 47 });
+    await t.until(([x, y]) => { const [unit] = window.socialEmpires.engine.selection; return Math.hypot(unit.x - x, unit.y - y) > 2; }, from);
+    check(true, 'seleccionar una unidad y mover con dos clics');
+
+    // Patrulla enemiga: se lleva la tropa junto a los trolls iniciales y se combate de verdad.
+    const trolls = await t.state(() => window.socialEmpires.home.world.entities.filter(entity => entity.side === 1).length);
+    await page.locator('[data-tool="army"]').click();
+    await t.click({ id: 525, enemy: true });
+    await t.until(amount => window.socialEmpires.home.world.entities.filter(entity => entity.side === 1 && !entity.dead).length < amount, trolls, 40000);
+    check(true, 'el ejército derrota a un troll en el imperio');
+    await t.shot('10-patrulla');
+
+    await page.locator('[data-tool="neighbors"]').click();
+    await page.locator('.neighbor[data-pid="1111"]').click();
+    await t.until(() => document.body.dataset.mode === 'visit' && document.body.dataset.view === 'game');
+    check(await t.state(() => window.socialEmpires.engine.world.entities.length) > 300, 'visitar a un vecino dibuja su imperio completo');
+    await t.shot('11-vecino');
+    const speed = await t.fps(1.5);
+    check(speed.fps >= 30, `fluidez con más de 300 elementos: ${speed.fps} FPS (p95 ${speed.p95} ms)`);
+    await page.locator('#leave').click();
+    await t.until(() => document.body.dataset.mode === 'home' && document.body.dataset.view === 'game');
+    await t.context.close();
+  },
+
+  async movil(browser) {
+    const t = await Tester.open(browser, 'móvil', { viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, deviceScaleFactor: 3 });
+    t.touch = true;
+    const { page } = t;
+    await t.register();
+    await t.shot('12-movil');
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'en móvil no hay desbordamiento horizontal');
+    await page.locator('[data-tool="shop"]').tap();
+    await t.shot('13-movil-tienda');
+    await page.locator('#shop-cards [data-item="10"]').tap();
+    await page.locator('#place-ok').tap();
+    await t.until(() => window.socialEmpires.engine.world.entities.some(entity => entity.id === 10));
+    check(true, 'en móvil se construye tocando la tienda y «Colocar»');
+    await t.click({ id: 26 });
+    await page.locator('[data-action="train"]').tap();
+    await t.until(() => window.socialEmpires.engine.world.entities.find(entity => entity.id === 26).row[7].queue?.length === 1);
+    await t.shot('14-movil-panel');
+    check(true, 'en móvil se selecciona el ayuntamiento y se entrena');
+    await t.context.close();
+  },
+};
+
+(async () => {
+  const browser = await chromium.launch();
+  let failed = 0;
+  try {
+    await Promise.all(Object.entries(flows).filter(([name]) => !only || only.includes(name)).map(async ([name, run]) => {
+      const started = Date.now();
+      try { await run(browser); console.log(`       ${name}: ${Math.round((Date.now() - started) / 1000)} s`); } catch (error) { failed += 1; console.error(` FALLO ${name}: ${error.stack}`); }
+    }));
+  } finally { await browser.close(); }
+  for (const problem of [...new Set(problems)]) console.error(` FALLO ${problem}`);
+  console.log(`\n${results.filter(([ok]) => ok).length} comprobaciones correctas, ${failed} recorridos fallidos, ${problems.length} errores de consola o red`);
+  process.exit(failed || problems.length ? 1 : 0);
+})();
