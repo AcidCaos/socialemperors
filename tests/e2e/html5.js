@@ -1,11 +1,16 @@
 #!/usr/bin/env node
-// Prueba de extremo a extremo en Chromium real, con ratón y toques reales.
-//   node tests/e2e/html5.js [URL] [carpeta de capturas] [--only partida,batalla,vecinos,movil]
+// Prueba de extremo a extremo en navegadores reales, con ratón y toques reales.
+//   node tests/e2e/html5.js [URL] [--shots carpeta] [--browser chromium|chrome|msedge|firefox|webkit]
+//                           [--only partida,batalla,vecinos,aliados,ajustes,memoria,movil,fluidez] [--fps 55] [--serial]
 // Crea cuentas nuevas: úsalo contra un servidor de pruebas, no contra producción.
-const { chromium } = require('playwright');
+const playwright = require('playwright');
 const args = process.argv.slice(2);
-const only = args.includes('--only') ? args[args.indexOf('--only') + 1].split(',') : null;
-const [base = 'http://127.0.0.1:5050', shots] = args.filter((value, index) => !value.startsWith('--') && args[index - 1] !== '--only');
+const option = (name, fallback) => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : fallback);
+const base = args[0] && !args[0].startsWith('--') ? args[0] : 'http://127.0.0.1:5050';
+const shots = option('shots');
+const only = option('only')?.split(',');
+const browserName = option('browser', 'chromium');
+const minimumFps = Number(option('fps', 55));
 const PASSWORD = 'clave-segura-123';
 const problems = [];
 const results = [];
@@ -34,7 +39,7 @@ class Tester {
   state(run, value) { return this.page.evaluate(run, value); }
   until(run, value, timeout = 25000) { return this.page.waitForFunction(run, value, { timeout, polling: 100 }); }
 
-  async register(path = '/play.html') {
+  async register(path = '/play.html', { tutorial = false } = {}) {
     const { page } = this;
     this.user = `e2e${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
     await page.goto(base + path);
@@ -47,6 +52,7 @@ class Tester {
     const refused = await page.locator('#auth-error').textContent();
     if (refused) throw new Error(`registro rechazado: ${refused}`);
     await this.playing();
+    if (!tutorial) await page.locator('#coach-skip').click();
   }
 
   playing() { return this.until(() => document.body.dataset.view === 'game'); }
@@ -58,6 +64,7 @@ class Tester {
       const tile = wanted.id === undefined ? wanted : engine.world.entities.find(entity => entity.id === wanted.id && !entity.dead && (!wanted.enemy || entity.side === 1));
       if (!tile) throw new Error(`no hay ${JSON.stringify(wanted)}`);
       const lift = tile.unit ? 32 : tile.width ? 27 * tile.height : 14;
+      engine.camera.halt();
       const at = () => engine.toScreen(54 * (tile.x - tile.y), 27 * (tile.x + tile.y) - lift);
       const free = spot => spot.x > 0 && spot.y > 0 && spot.x < engine.width && spot.y < engine.height && document.elementFromPoint(spot.x, spot.y) === engine.canvas;
       if (!free(at())) { engine.center(tile.x, tile.y); await new Promise(resolve => setTimeout(resolve, 60)); }
@@ -83,15 +90,16 @@ class Tester {
     await this.click(tile);
     await this.until(([item, amount]) => window.socialEmpires.engine.world.entities.filter(entity => entity.id === item).length > amount, [id, before]);
     await page.keyboard.press('Escape');
+    await this.until(() => !window.socialEmpires.engine.ghost);
   }
 
   count(id) { return this.state(item => window.socialEmpires.engine.world.entities.filter(entity => entity.id === item && !entity.dead).length, id); }
   resources() { return this.state(() => ({ ...window.socialEmpires.eco.state.resources })); }
 
   async claim(id) {
-    await this.until(wanted => window.socialEmpires.game.objective?.id === wanted && document.getElementById('claim'), id);
+    await this.until(wanted => window.socialEmpires.app.home.objective?.id === wanted && document.getElementById('claim'), id);
     await this.page.locator('#claim').click();
-    await this.until(wanted => window.socialEmpires.game.objective?.id !== wanted, id);
+    await this.until(wanted => window.socialEmpires.app.home.objective?.id !== wanted, id);
   }
 
   fps(seconds = 2) {
@@ -137,7 +145,7 @@ const flows = {
     await t.claim(7);
     await t.click({ id: 500 });
     await t.click({ id: 10 });
-    await t.until(() => window.socialEmpires.home.world.entities.find(entity => entity.id === 10)?.row[6].length === 1);
+    await t.until(() => window.socialEmpires.app.home.world.entities.find(entity => entity.id === 10)?.row[6].length === 1);
     check(await t.count(500) === 0, 'el aldeano camina hasta la granja y entra a trabajar');
     const planted = Date.now();
 
@@ -176,7 +184,7 @@ const flows = {
 
     const before = await t.resources();
     await page.waitForTimeout(4500); // Guardado de posiciones en segundo plano.
-    const layout = () => t.state(() => window.socialEmpires.home.world.entities.filter(entity => !entity.unit).map(entity => entity.row.slice(0, 4).join()).sort().join('|'));
+    const layout = () => t.state(() => window.socialEmpires.app.home.world.entities.filter(entity => !entity.unit).map(entity => entity.row.slice(0, 4).join()).sort().join('|'));
     const map = await layout();
     await page.reload();
     await t.playing();
@@ -193,8 +201,6 @@ const flows = {
     await page.keyboard.press('Enter');
     await t.playing();
     check(await layout() === map, 'cerrar sesión y entrar por /html5 recupera la misma partida');
-    const speed = await t.fps();
-    check(speed.fps >= 30, `fluidez en el imperio: ${speed.fps} FPS (p95 ${speed.p95} ms)`);
     await t.context.close();
   },
 
@@ -209,17 +215,15 @@ const flows = {
     await page.locator('[data-mission="100000006"]').click();
     await page.locator('#start-battle').click();
     await t.until(() => document.body.dataset.mode === 'battle' && document.body.dataset.view === 'game');
-    const start = await t.state(() => ({ left: window.socialEmpires.battle.left, squad: window.socialEmpires.battle.alive.length }));
+    const start = await t.state(() => ({ left: window.socialEmpires.app.scene.battle.left, squad: window.socialEmpires.app.scene.battle.alive.length }));
     check(start.squad === 4 && start.left > 3, `escaramuza con ${start.squad} tropas contra ${start.left} enemigos`);
     await t.shot('06-desembarco');
-    const speed = await t.fps(1.5);
-    check(speed.fps >= 30, `fluidez en batalla: ${speed.fps} FPS (p95 ${speed.p95} ms)`);
     // Se refuerza la escuadra solo en el navegador: la prueba mide el flujo, no el equilibrio.
-    await t.state(() => window.socialEmpires.battle.squad.forEach(unit => { unit.hp = unit.maxHp = 5000; unit.item = { ...unit.item, attack: 90 }; }));
+    await t.state(() => window.socialEmpires.app.scene.battle.squad.forEach(unit => { unit.hp = unit.maxHp = 5000; unit.item = { ...unit.item, attack: 90 }; }));
     await page.locator('#attack-all').click();
     const push = setInterval(() => page.locator('#attack-all').click({ timeout: 1000 }).catch(() => {}), 2500);
     try {
-      await t.until(amount => window.socialEmpires.battle.left < amount, start.left);
+      await t.until(amount => window.socialEmpires.app.scene.battle.left < amount, start.left);
       await t.shot('07-combate');
       await page.locator('#battle-home').waitFor({ timeout: 50000 });
     } finally { clearInterval(push); }
@@ -239,11 +243,11 @@ const flows = {
       await page.locator('[data-tool="shop"]').click();
       await page.locator('.tab', { hasText: category }).click();
       if (!index) await t.shot('09-tienda');
-      await page.locator('#dialog-body').evaluate(node => { node.scrollTop = node.scrollHeight; });
+      await page.locator('#sheet-body').evaluate(node => { node.scrollTop = node.scrollHeight; });
       await page.waitForTimeout(250);
       const broken = await page.locator('#shop-cards img.thumb').evaluateAll(nodes => nodes.filter(node => node.complete && !node.naturalWidth).length);
       check(!broken && await page.locator('#shop-cards .card').count() > 0, `tienda: «${category}» sin imágenes rotas`);
-      await page.locator('#dialog-close').click();
+      await page.locator('#sheet-close').click();
     }
     await t.click({ id: 512 });
     const from = await t.state(() => { const [unit] = window.socialEmpires.engine.selection; return [unit.x, unit.y]; });
@@ -252,27 +256,152 @@ const flows = {
     check(true, 'seleccionar una unidad y mover con dos clics');
 
     // Patrulla enemiga: se lleva la tropa junto a los trolls iniciales y se combate de verdad.
-    const trolls = await t.state(() => window.socialEmpires.home.world.entities.filter(entity => entity.side === 1).length);
+    const trolls = await t.state(() => window.socialEmpires.app.home.world.entities.filter(entity => entity.side === 1).length);
     await page.locator('[data-tool="army"]').click();
     await t.click({ id: 525, enemy: true });
-    await t.until(amount => window.socialEmpires.home.world.entities.filter(entity => entity.side === 1 && !entity.dead).length < amount, trolls, 40000);
+    await t.until(amount => window.socialEmpires.app.home.world.entities.filter(entity => entity.side === 1 && !entity.dead).length < amount, trolls, 40000);
     check(true, 'el ejército derrota a un troll en el imperio');
     await t.shot('10-patrulla');
 
-    await page.locator('[data-tool="neighbors"]').click();
-    await page.locator('.neighbor[data-pid="1111"]').click();
+    await page.locator('[data-tool="allies"]').click();
+    await page.locator('[data-pid="1111"]').click();
     await t.until(() => document.body.dataset.mode === 'visit' && document.body.dataset.view === 'game');
     check(await t.state(() => window.socialEmpires.engine.world.entities.length) > 300, 'visitar a un vecino dibuja su imperio completo');
     await t.shot('11-vecino');
-    const speed = await t.fps(1.5);
-    check(speed.fps >= 30, `fluidez con más de 300 elementos: ${speed.fps} FPS (p95 ${speed.p95} ms)`);
     await page.locator('#leave').click();
     await t.until(() => document.body.dataset.mode === 'home' && document.body.dataset.view === 'game');
     await t.context.close();
   },
 
+  async aliados(browser) {
+    const [ana, leo] = await Promise.all([Tester.open(browser, 'ana'), Tester.open(browser, 'leo')]);
+    await ana.register();
+    await leo.register();
+    await ana.page.locator('[data-tool="allies"]').click();
+    await ana.page.fill('#ally-name', leo.user);
+    await ana.page.keyboard.press('Enter');
+    await ana.page.locator('#friends .person', { hasText: leo.user }).waitFor();
+    check(await ana.page.locator('#friends').innerText().then(text => text.includes('pendiente')), 'la solicitud de alianza queda pendiente');
+    await leo.page.reload();
+    await leo.playing();
+    await leo.page.locator('#allies-badge').waitFor();
+    await leo.page.locator('[data-tool="allies"]').click();
+    await leo.page.locator(`[data-accept="${ana.user}"]`).click();
+    await leo.page.locator('#friends .person', { hasText: ana.user }).waitFor();
+    await leo.shot('15-aliados');
+    await leo.page.locator('#friends .person', { hasText: ana.user }).getByRole('button', { name: 'Visitar' }).click();
+    await leo.until(() => document.body.dataset.mode === 'visit' && document.body.dataset.view === 'game');
+    check(await leo.page.locator('#scene strong').innerText() === ana.user, 'aceptar la solicitud y visitar al nuevo aliado');
+    await ana.context.close();
+    await leo.context.close();
+  },
+
+  async ajustes(browser) {
+    const t = await Tester.open(browser, 'ajustes', { colorScheme: 'light' });
+    const { page } = t;
+    await t.register('/html5', { tutorial: true });
+    await page.locator('#coach-next').click();
+    await page.mouse.move(700, 420);
+    await page.mouse.down();
+    await page.mouse.move(600, 400, { steps: 6 });
+    await page.mouse.up();
+    await page.locator('#coach strong', { hasText: 'Tus recursos' }).waitFor();
+    await page.locator('#coach-next').click();
+    await page.waitForTimeout(900); // Vuelo de la cámara hasta el ayuntamiento.
+    await t.shot('16-tutorial');
+    const spot = await page.locator('#coach-spot').boundingBox();
+    await page.mouse.click(spot.x + spot.width / 2, spot.y + spot.height * 0.55);
+    await page.locator('#coach strong', { hasText: 'objetivos' }).waitFor();
+    await page.locator('#coach-next').click();
+    check(await page.locator('#coach').isHidden(), 'el tutorial avanza con las acciones del jugador');
+    await page.locator('#open-settings').click();
+    await page.locator('.segment', { hasText: 'Oscuro' }).click();
+    await page.locator('#set-music').click();
+    await page.locator('#dialog-close').click();
+    await page.reload();
+    await t.playing();
+    check(await t.state(() => document.documentElement.dataset.theme === 'dark') && await page.locator('#coach').isHidden(), 'el tema oscuro se recuerda y el tutorial no se repite');
+    await page.waitForTimeout(600);
+    await t.shot('17-noche');
+    await page.locator('#open-settings').click();
+    check(await page.locator('#set-music').isChecked(), 'la música se guarda en la cuenta');
+    await page.locator('.segment', { hasText: 'Automático' }).click();
+    check(await t.state(() => document.documentElement.dataset.theme) === 'light', 'el tema automático sigue al sistema');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await t.until(() => document.documentElement.dataset.theme === 'dark');
+    check(true, 'y cambia con él al instante');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.keyboard.press('Escape');
+    await t.context.close();
+  },
+
+  async memoria(browser) {
+    const t = await Tester.open(browser, 'memoria');
+    const { page } = t;
+    await t.register();
+    const cdp = browserName === 'firefox' || browserName === 'webkit' ? null : await t.context.newCDPSession(page);
+    const measure = async () => {
+      if (cdp) { await cdp.send('HeapProfiler.enable'); await cdp.send('HeapProfiler.collectGarbage'); }
+      const metrics = cdp && (await cdp.send('Memory.getDOMCounters'));
+      return { ...(await t.state(() => ({ dom: document.querySelectorAll('*').length, heap: performance.memory?.usedJSHeapSize, ...window.socialEmpires.memory() }))), listeners: metrics?.jsEventListeners };
+    };
+    const trip = async () => {
+      await page.locator('[data-tool="allies"]').click();
+      await page.locator('[data-pid="1111"]').click();
+      await t.until(() => document.body.dataset.mode === 'visit' && document.body.dataset.view === 'game');
+      await page.locator('#leave').click();
+      await t.until(() => document.body.dataset.mode === 'home' && document.body.dataset.view === 'game');
+      await page.locator('[data-tool="shop"]').click();
+      await page.locator('#sheet-close').click();
+    };
+    await trip();
+    await trip();
+    const before = await measure();
+    for (let index = 0; index < 8; index += 1) await trip();
+    await page.waitForTimeout(500);
+    const after = await measure();
+    check(after.dom <= before.dom + 5, `8 viajes más no acumulan nodos (${before.dom} → ${after.dom})`);
+    check(after.sprites === before.sprites && after.megabytes < 420, `ni atlas de imagen (${after.sprites}, ${after.megabytes} MB)`);
+    if (cdp) check(after.listeners <= before.listeners + 40, `ni manejadores (${before.listeners} → ${after.listeners})`);
+    if (after.heap) check(after.heap < before.heap * 1.25 + 3e6, `ni memoria (${Math.round(before.heap / 1e6)} → ${Math.round(after.heap / 1e6)} MB)`);
+    await t.context.close();
+  },
+
+  // Se mide sola, sin otras páginas compitiendo por el procesador, y con el mapa en movimiento.
+  async fluidez(browser) {
+    const t = await Tester.open(browser, 'fluidez');
+    const { page } = t;
+    await t.register();
+    const measure = async name => {
+      await t.state(() => {
+        const { engine } = window.socialEmpires;
+        const { x, y } = engine.camera;
+        engine.shake = setInterval(() => { const time = performance.now() / 600; engine.camera.x = x + Math.sin(time) * 260; engine.camera.y = y + Math.cos(time) * 160; }, 8);
+      });
+      const speed = await t.fps(3);
+      await t.state(() => clearInterval(window.socialEmpires.engine.shake));
+      const { quality, amount } = await t.state(() => ({ quality: window.socialEmpires.engine.quality, amount: window.socialEmpires.engine.world.entities.length }));
+      check(speed.fps >= minimumFps, `${name}: ${speed.fps} FPS, p95 ${speed.p95} ms, ${amount} elementos, resolución ×${quality}`);
+    };
+    await measure('imperio');
+    await page.locator('[data-tool="allies"]').click();
+    await page.locator('[data-pid="1111"]').click();
+    await t.until(() => document.body.dataset.mode === 'visit' && document.body.dataset.view === 'game');
+    await measure('vecino');
+    await page.locator('#leave').click();
+    await t.until(() => document.body.dataset.mode === 'home' && document.body.dataset.view === 'game');
+    await page.locator('[data-tool="battles"]').click();
+    await page.locator('[data-mission="100000006"]').click();
+    await page.locator('#start-battle').click();
+    await t.until(() => document.body.dataset.mode === 'battle' && document.body.dataset.view === 'game');
+    await page.locator('#attack-all').click();
+    await measure('batalla');
+    await t.context.close();
+  },
+
   async movil(browser) {
-    const t = await Tester.open(browser, 'móvil', { viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, deviceScaleFactor: 3 });
+    // Firefox no emula móviles: se prueba el mismo tamaño y los mismos toques.
+    const t = await Tester.open(browser, 'móvil', { viewport: { width: 390, height: 780 }, hasTouch: true, deviceScaleFactor: 3, ...(browserName === 'firefox' ? {} : { isMobile: true }) });
     t.touch = true;
     const { page } = t;
     await t.register();
@@ -294,13 +423,19 @@ const flows = {
 };
 
 (async () => {
-  const browser = await chromium.launch();
+  const channel = ['chrome', 'msedge'].includes(browserName) ? browserName : undefined;
+  const browser = await playwright[channel ? 'chromium' : browserName].launch({ channel });
+  console.log(`${browserName} ${browser.version()} contra ${base}`);
   let failed = 0;
+  const run = async ([name, flow]) => {
+    const started = Date.now();
+    try { await flow(browser); console.log(`       ${name}: ${Math.round((Date.now() - started) / 1000)} s`); } catch (error) { failed += 1; console.error(` FALLO ${name}: ${error.stack}`); }
+  };
+  const chosen = Object.entries(flows).filter(([name]) => !only || only.includes(name));
   try {
-    await Promise.all(Object.entries(flows).filter(([name]) => !only || only.includes(name)).map(async ([name, run]) => {
-      const started = Date.now();
-      try { await run(browser); console.log(`       ${name}: ${Math.round((Date.now() - started) / 1000)} s`); } catch (error) { failed += 1; console.error(` FALLO ${name}: ${error.stack}`); }
-    }));
+    const alone = chosen.filter(([name]) => name === 'fluidez' || args.includes('--serial'));
+    await Promise.all(chosen.filter(entry => !alone.includes(entry)).map(run));
+    for (const entry of alone) await run(entry);
   } finally { await browser.close(); }
   for (const problem of [...new Set(problems)]) console.error(` FALLO ${problem}`);
   console.log(`\n${results.filter(([ok]) => ok).length} comprobaciones correctas, ${failed} recorridos fallidos, ${problems.length} errores de consola o red`);
