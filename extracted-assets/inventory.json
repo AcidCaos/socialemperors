@@ -1,0 +1,218 @@
+{
+  "total_files": 4497,
+  "total_size_mb": 1263.06,
+  "directories": {
+    "assets/buildingthumbs": {
+      "files": 2103,
+      "size_mb": 33.76,
+      "extensions": {
+        ".jpg": 2092,
+        ".png": 11
+      },
+      "samples": [
+        "assets/buildingthumbs/1200_agujero.jpg",
+        "assets/buildingthumbs/1201_estatua.jpg",
+        "assets/buildingthumbs/1202_nidogrande.jpg",
+        "assets/buildingthumbs/1203_nido.jpg",
+        "assets/buildingthumbs/1204_cleopatra.jpg",
+        "assets/buildingthumbs/1209_portal.jpg",
+        "assets/buildingthumbs/1211_fabricakamikaze.jpg",
+        "assets/buildingthumbs/1212_casarhino.jpg"
+      ]
+    },
+    "assets/buildingsprites": {
+      "files": 1592,
+      "size_mb": 873.96,
+      "extensions": {
+        ".swf": 1592
+      },
+      "samples": [
+        "assets/buildingsprites/1200_agujero.swf",
+        "assets/buildingsprites/1201_estatua.swf",
+        "assets/buildingsprites/1202_nidogrande.swf",
+        "assets/buildingsprites/1203_nido.swf",
+        "assets/buildingsprites/1204_cleopatra.swf",
+        "assets/buildingsprites/1209_portal.swf",
+        "assets/buildingsprites/1211_fabricakamikaze.swf",
+        "assets/buildingsprites/1212_casarhino.swf"
+      ]
+    },
+    "assets/images_new": {
+      "files": 401,
+      "size_mb": 23.18,
+      "extensions": {
+        ".jpg": 292,
+        ".png": 95,
+        ".swf": 14
+      },
+      "samples": [
+        "assets/images_new/BahamutSupremeInvocationTemple.swf",
+        "assets/images_new/CESPED.jpg",
+        "assets/images_new/COLLECT_GEMS.jpg",
+        "assets/images_new/DESIERTO.jpg",
+        "assets/images_new/MINERAL.jpg",
+        "assets/images_new/NIEVE.jpg",
+        "assets/images_new/NoGiftsIcon.png",
+        "assets/images_new/SELVA.jpg"
+      ]
+    },
+    "assets/fx": {
+      "files": 231,
+      "size_mb": 12.27,
+      "extensions": {
+        ".swf": 231
+      },
+      "samples": [
+        "assets/fx/b.atlasExplosion.swf",
+        "assets/fx/b.blueEnergy.swf",
+        "assets/fx/b.cerberusFireBlast.swf",
+        "assets/fx/b.cerberusPoisonBlast.swf",
+        "assets/fx/b.cristalStab.swf",
+        "assets/fx/b.diamondGrowFromGround.swf",
+        "assets/fx/b.earth.swf",
+        "assets/fx/b.earthFire.swf"
+      ]
+    },
+    "assets/flash": {
+      "files": 74,
+      "size_mb": 238.06,
+      "extensions": {
+        ".swf": 74
+      },
+      "samples": [
+        "assets/flash/SELoader.swf",
+        "assets/flash/SELoaderSettings.swf",
+        "assets/flash/SocialEmpires0914bsec.swf",
+        "assets/flash/SocialEmpires0915bsec.swf",
+        "assets/flash/SocialEmpires0915csec.swf",
+        "assets/flash/SocialEmpires0919bsec.swf",
+        "assets/flash/SocialEmpires0919csec.swf",
+        "assets/flash/SocialEmpires0922bsec.swf"
+      ]
+    },
+    "assets/music": {
+      "files": 7,
+      "size_mb": 6.43,
+      "extensions": {
+        ".mp3": 7
+      },
+      "samples": [
+        "assets/music/ASSAULTS.mp3",
+        "assets/music/BARCO.mp3",
+        "assets/music/BATALLA.mp3",
+        "assets/music/QUESTS.mp3",
+        "assets/music/SURVIVAL.mp3",
+        "assets/music/Spirit of Eternity.mp3",
+        "assets/music/trollcamp_v2.mp3"
+      ]
+    },
+    "assets/fonts": {
+      "files": 2,
+      "size_mb": 0.07,
+      "extensions": {
+        ".swf": 2
+      },
+      "samples": [
+        "assets/fonts/en_ArialRoundedBold.swf",
+        "assets/fonts/en_ErasBold.swf"
+      ]
+    },
+    "assets/externalized": {
+      "files": 64,
+      "size_mb": 10.17,
+      "extensions": {
+        ".png": 53,
+        ".swf": 7,
+        ".jpg": 4
+      },
+      "samples": [
+        "assets/externalized/DailyBonus/bg.png",
+        "assets/externalized/DailyBonus/bg2.png",
+        "assets/externalized/DailyBonus/imgs/temp.png",
+        "assets/externalized/IslandForge/bg.jpg",
+        "assets/externalized/IslandForge/dragonBG.png",
+        "assets/externalized/IslandForge/forge_hammer.swf",
+        "assets/externalized/IslandForge/island_progressbar.swf",
+        "assets/externalized/PopupBuyShields/background.png"
+      ]
+    },
+    "assets/swf": {
+      "files": 22,
+      "size_mb": 65.16,
+      "extensions": {
+        ".swf": 15,
+        ".mp3": 7
+      },
+      "samples": [
+        "assets/swf/05122012_projectiles.swf",
+        "assets/swf/120608_dynamic.swf",
+        "assets/swf/120615__projectiles.swf",
+        "assets/swf/121009_magicParticles.swf",
+        "assets/swf/20130417_magicParticles.swf",
+        "assets/swf/20130417_projectiles.swf",
+        "assets/swf/20130719_magicParticles.swf",
+        "assets/swf/20131010_magicParticles.swf"
+      ]
+    },
+    "assets/bigbosses": {
+      "files": 1,
+      "size_mb": 0.0,
+      "extensions": {
+        ".jpg": 1
+      },
+      "samples": [
+        "assets/bigbosses/bigboss1.jpg"
+      ]
+    }
+  },
+  "music_tracks": [
+    "ASSAULTS.mp3",
+    "BARCO.mp3",
+    "BATALLA.mp3",
+    "QUESTS.mp3",
+    "SURVIVAL.mp3",
+    "Spirit of Eternity.mp3",
+    "trollcamp_v2.mp3"
+  ],
+  "quest_villages": [
+    "100000002",
+    "100000003",
+    "100000006",
+    "100000007",
+    "100000008",
+    "100000011",
+    "100000012",
+    "100000013",
+    "100000014",
+    "100000015",
+    "100000018",
+    "100000019",
+    "100000020",
+    "100000021",
+    "100000022",
+    "100000023",
+    "100000028",
+    "100000033",
+    "100000035",
+    "100000036",
+    "100000041",
+    "100000042",
+    "100000043",
+    "100000044",
+    "100000045",
+    "100000046",
+    "100000047",
+    "100000051",
+    "100000052",
+    "100000053",
+    "100000054",
+    "100000055",
+    "100000090",
+    "100000091",
+    "100000092"
+  ],
+  "sprite_swf_count": 1592,
+  "fx_swf_count": 231,
+  "ui_image_count": 361,
+  "catalog_match_rate": 91.2
+}

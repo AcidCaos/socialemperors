@@ -1,0 +1,12 @@
+{
+  "name": "Social Empires HTML5",
+  "short_name": "SocialEmpires",
+  "description": "Juego de estrategia isométrico Social Empires en web nativa sin Flash ni Ruffle.",
+  "start_url": "/html5/",
+  "scope": "/html5/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0e1a14",
+  "theme_color": "#13221a",
+  "icons": []
+}

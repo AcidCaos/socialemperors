@@ -1,112 +1,57 @@
 ![Social Empires](templates/img/logo.png "Social Empires logo")
 
-# Social Empires — Servidor Privado y Proyecto de Preservación
+# Social Empires — Edición Web Nativa HTML5 (Sin Flash · Sin Ruffle)
 
-Implementación y mantenimiento del servidor de **Social Empires**, basada en el proyecto de preservación de *The Social Emperors team*, con mejoras enfocadas en **cuentas persistentes**, **interfaz integrada de juego**, **compatibilidad con navegadores actuales**, **estabilidad del backend** y **rendimiento en producción**.
+Reimplementación moderna del juego de estrategia isométrico **Social Empires** basada en el proyecto de preservación de *The Social Emperors team* (**GPL-3.0**).
 
----
+El objetivo de esta edición (`v2`) es ejecutar Social Empires directamente en **Chrome, Edge, Firefox, Safari, Android e iOS** sin Flash Player, sin Ruffle y sin emuladores WebAssembly, servido bajo `https://socialempires.duckdns.org/html5/`.
 
-## Características principales
+## Arquitectura
 
-- **Inicio de sesión integrado al juego:** pantalla completa con temática de Social Empires para iniciar sesión o crear una cuenta nueva (usuario/correo y contraseña con protección CSRF) sin abrir pestañas adicionales.
-- **Menú de engranaje (`⚙`) dentro de la aldea:** botón flotante siempre visible sobre el juego con acceso directo a:
-  - Pantalla completa (`⛶`)
-  - Recarga rápida de la aldea (`↻`)
-  - Cierre de sesión seguro (`POST /logout` con token CSRF y vaciado previo de comandos pendientes)
-- **Cuentas y progreso persistente:** sesiones seguras con control de versión, preferencias guardadas por cuenta y panel de administración.
-- **Compatibilidad de assets y fuentes Flash:** resolución directa de rutas `/fonts/`, `/swf/` e `/images_new/`, alias de fuentes (`en ErasBold.swf` -> `en_ErasBold.swf`) y serialización JSON en `flashvars`.
-- **Optimización para PC y móviles:** mejoras de fluidez, animaciones y controles táctiles en navegadores actuales (PC, Android e iOS).
-- **Despliegue listo para producción:** arquitectura con **Nginx** como proxy inverso con caché de estáticos y **Gunicorn** aislado en `127.0.0.1:5050` gestionado por `systemd`.
+- **`client/`** — Cliente web nativo en **TypeScript + Vite + Zustand + HTML5 Canvas 2D** (`base: '/html5/'`), con Service Worker, caché en **IndexedDB**, **WebAudio API** (SFX + música MP3 real), **Web Worker** (pathfinding A*) y controles táctiles/teclado/ratón.
+- **`backend/`** — API REST + WebSocket en **Python 3.12 + FastAPI + SQLAlchemy 2.0 async** (PostgreSQL + Redis en producción; SQLite + memoria en local), autenticación JWT (`bcrypt`), migraciones Alembic y simulación determinista de batallas PvE/PvP.
+- **`tools/`** — [`analyze_swf.py`](tools/analyze_swf.py) (análisis binario de los 1,935 SWF) y [`build_html5_catalog.py`](tools/build_html5_catalog.py) (generación de `catalog.json` con 1,587 ítems y 1,448 miniaturas originales emparejadas).
+- **`nginx/`, `deploy/systemd/`, `scripts/`, `.github/workflows/deploy-oci.yml`** — Despliegue automatizado e idempotente en Oracle Cloud Infrastructure (OCI) con TLS (Let's Encrypt), DuckDNS y backups diarios.
+- **Compatibilidad legacy:** El servidor Flask/Ruffle original (`server.py`, `templates/`, `static/`) se conserva en la raíz para migración de cuentas/partidas y comparación opcional (`/legacy/`).
 
----
+## Inicio rápido
 
-## Cómo jugar
+### Cliente HTML5
+```bash
+cd client
+npm ci
+npm run dev        # http://localhost:5173/html5/
+npm run test && npm run typecheck && npm run lint && npm run build
+```
 
-### Opción recomendada: ventana de escritorio sin pestañas web (Windows)
+### Backend FastAPI
+```bash
+cd backend
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements-dev.txt
+uvicorn app.main:app --reload --port 8000
+pytest -v && ruff check . && mypy app
+```
 
-Podés abrir el juego como una aplicación independiente, sin barra de direcciones ni pestañas:
+### Docker (Backend + PostgreSQL + Redis)
+```bash
+docker compose -f docker-compose.html5.yml up --build -d
+```
 
-1. Hacé clic derecho en el escritorio -> **Nuevo** -> **Acceso directo**.
-2. Pegá la ruta según tu navegador (reemplazando `IP_DEL_SERVIDOR` por la dirección de tu servidor):
+## Documentación
 
-- **Microsoft Edge:**
+- [Plan de arquitectura (`docs/PLAN.md`)](docs/PLAN.md)
+- [Análisis binario SWF y decompilación (`docs/DECOMPILATION.md`)](docs/DECOMPILATION.md)
+- [Inventario de assets y catálogo (`docs/ASSETS.md`)](docs/ASSETS.md)
+- [Arquitectura técnica (`docs/ARCHITECTURE.md`)](docs/ARCHITECTURE.md)
+- [Protocolo REST y WebSocket (`docs/PROTOCOL.md`)](docs/PROTOCOL.md)
+- [Migración desde el servidor legado (`docs/MIGRATION.md`)](docs/MIGRATION.md)
+- [Despliegue en OCI (`docs/DEPLOYMENT.md`)](docs/DEPLOYMENT.md)
+- [Informe final (`docs/FINAL_REPORT.md`)](docs/FINAL_REPORT.md)
+- [Guía de contribución (`CONTRIBUTING.md`)](CONTRIBUTING.md)
+- [Política de seguridad (`SECURITY.md`)](SECURITY.md)
 
-      "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" --app=http://IP_DEL_SERVIDOR/
+## Licencia y créditos
 
-- **Google Chrome:**
-
-      "C:\Program Files\Google\Chrome\Application\chrome.exe" --app=http://IP_DEL_SERVIDOR/
-
-3. Nombralo **Social Empires** e iniciá sesión directamente dentro de la ventana.
-
-### Desde cualquier navegador
-
-1. Abrí `http://IP_DEL_SERVIDOR/` en Chrome, Edge, Firefox o Safari (PC, Android o iOS). No hace falta instalar nada: el servidor incluye **Ruffle**.
-2. Iniciá sesión o creá tu cuenta en el panel central.
-3. Usá el engranaje (**⚙**) en la esquina superior derecha para pantalla completa, recargar la aldea o cerrar sesión.
-
----
-
-## Compatibilidad
-
-El juego funciona en dos modos y elige solo el adecuado:
-
-| Modo | Navegadores | Notas |
-| --- | --- | --- |
-| **Ruffle** (predeterminado) | Chrome, Edge, Firefox, Safari actuales; Android e iOS | Emulador WebAssembly servido por este servidor (Ruffle 0.8.0). |
-| **Flash nativo** (legado) | Firefox ≤ 84, Chromium ≤ 87, Basilisk, FlashBrowser con Flash Player 32.0.0.371 | Solo en un entorno aislado: Flash no tiene parches de seguridad. Hay una imagen Docker lista en `deploy/legacy-flash/`. |
-
-Forzar un modo: `/play.html?mode=ruffle`, `/play.html?mode=flash` o volver a `?mode=auto`.
-Detalles, configuración y solución de problemas en [COMPATIBILITY.md](COMPATIBILITY.md).
-
----
-
-## Arquitectura en producción (Linux / Oracle Cloud)
-
-| Componente | Configuración | Función |
-| --- | --- | --- |
-| **Nginx** | Puerto `80` (proxy inverso) | Expone el juego, sirve estáticos con caché (`max-age=604800`) y bloquea archivos ocultos (`/.env` -> `404`). |
-| **Gunicorn (`gthread`)** | `127.0.0.1:5050`, 1 worker, 64 hilos, `keep-alive 5`, `timeout 120` | Ejecuta `server:app` en privado detrás de Nginx. |
-| **systemd** | `socialempires.service` | Mantiene el servicio activo, reinicia ante fallos y guarda logs en `journalctl`. |
-
-### Ejecución local rápida
-
-    python3 -m venv .venv
-    source .venv/bin/activate
-    pip install -r requirements.txt
-    python3 server.py
-
-Luego abrí `http://127.0.0.1:5050/` en cualquier navegador actual.
-
----
-
-## Documentación del repositorio
-
-| Documento | Contenido |
-| --- | --- |
-| [CHANGELOG.md](CHANGELOG.md) | Historial detallado de actualizaciones y mejoras recientes. |
-| [MULTIPLAYER.md](MULTIPLAYER.md) | Vecinos, continentes, rankings y PvP. |
-| [PERFORMANCE.md](PERFORMANCE.md) | Rendimiento, caché y optimización del servidor. |
-| [COMPATIBILITY.md](COMPATIBILITY.md) | Modos Ruffle y Flash nativo, detección, Nginx, Docker legado y pruebas. |
-| [FLASH.md](FLASH.md) | Navegadores compatibles y reproducción Flash. |
-| [LINUX.md](LINUX.md) | Instalación y ejecución en GNU/Linux. |
-| [DOCKER.md](DOCKER.md) | Despliegue con Docker. |
-| [RENDER.md](RENDER.md) | Despliegue en Render + Neon y cuentas de administrador. |
-| [AZURE.md](AZURE.md) | Despliegue en Azure. |
-| [RELEASES.md](RELEASES.md) | Versiones base del proyecto original. |
-
----
-
-## Preservación digital y créditos
-
-- Proyecto base por **The Social Emperors team** ([Discord](https://discord.gg/zW5gSbQJBw)).
-- [Exemption to PCCPSACT (DMCA)](https://www.federalregister.gov/documents/2018/10/26/2018-23241/exemption-to-prohibition-on-circumvention-of-copyright-protection-systems-for-access-control)
-- [EFGAMP](https://efgamp.eu/) · [UNESCO PERSIST](https://unescopersist.org/) · [The Internet Archive](https://archive.org/) · [BlueMaxima's Flashpoint](https://bluemaxima.org/flashpoint/) · [Adobe Flash Player Archive](https://archive.org/download/flashplayerarchive/)
-
----
-
-## Licencia [![GPL v3](https://img.shields.io/badge/GPL%20v3-blue)](http://www.gnu.org/licenses/gpl-3.0)
-
-    Social Empires preservation project.
-    Copyright (C) 2022  The Social Emperors team
-    See the GNU General Public License <https://www.gnu.org/licenses/>.
+Distribuido bajo licencia **GPL-3.0**. Basado en el trabajo de preservación de *The Social Emperors team* y las contribuciones de este repositorio.

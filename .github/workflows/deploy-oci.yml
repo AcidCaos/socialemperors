@@ -1,0 +1,70 @@
+name: Deploy to OCI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - 'client/**'
+      - 'nginx/**'
+      - 'deploy/**'
+      - 'scripts/**'
+      - '.github/workflows/deploy-oci.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-oci
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Backend lint & tests
+        run: |
+          cd backend
+          python3 -m venv .venv
+          .venv/bin/pip install -r requirements-dev.txt
+          .venv/bin/ruff check .
+          .venv/bin/mypy app
+          .venv/bin/pytest -q
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Client lint, typecheck, tests & build
+        run: |
+          cd client
+          npm ci
+          npm run lint
+          npm run typecheck
+          npm run test
+          npm run build
+        env:
+          VITE_API_BASE: /api
+          VITE_WS_URL: wss://socialempires.duckdns.org/ws
+
+  deploy:
+    needs: test
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: SSH deploy
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.OCI_HOST }}
+          username: ${{ secrets.OCI_USER }}
+          key: ${{ secrets.OCI_SSH_KEY }}
+          script_stop: true
+          script: |
+            set -euo pipefail
+            cd /opt/socialempires
+            sudo bash scripts/deploy.sh main

@@ -1,0 +1,33 @@
+[Unit]
+Description=Social Empires API (FastAPI + Uvicorn)
+After=network.target postgresql.service redis-server.service
+Requires=postgresql.service redis-server.service
+
+[Service]
+Type=simple
+User=socialempires
+Group=socialempires
+WorkingDirectory=/opt/socialempires/backend
+Environment="PATH=/opt/socialempires/backend/.venv/bin"
+EnvironmentFile=/opt/socialempires/backend/.env
+ExecStart=/opt/socialempires/backend/.venv/bin/uvicorn app.main:app \
+  --host 127.0.0.1 --port 8000 \
+  --workers 2 \
+  --proxy-headers \
+  --forwarded-allow-ips='127.0.0.1' \
+  --log-level info
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=socialempires-api
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/socialempires/backend /var/log/socialempires
+
+[Install]
+WantedBy=multi-user.target
