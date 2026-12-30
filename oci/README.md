@@ -17,7 +17,7 @@ Por eso hacen falta dos cosas: actualizar Flask **y** decirle a Caddy que le man
 No cambia nada:
 
 ```bash
-cd /home/ubuntu/socialempires && git fetch origin claude/awesome-archimedes-y5nefp && git show FETCH_HEAD:oci/diagnose.sh | bash
+cd /home/ubuntu/socialempires && git fetch origin feature/html5-modern && git show FETCH_HEAD:oci/diagnose.sh | bash
 ```
 
 Si Flask corre como servicio de systemd, sigue el paso 1. Si corre en un contenedor, ve a «Docker».
@@ -27,7 +27,7 @@ Si Flask corre como servicio de systemd, sigue el paso 1. Si corre en un contene
 El script todavía no está en el servidor, así que se extrae de la rama sin tocar tus archivos:
 
 ```bash
-cd /home/ubuntu/socialempires && git fetch origin claude/awesome-archimedes-y5nefp
+cd /home/ubuntu/socialempires && git fetch origin feature/html5-modern
 ```
 
 ```bash
@@ -35,7 +35,7 @@ git show FETCH_HEAD:oci/deploy.sh > ~/deploy-socialempires.sh
 ```
 
 ```bash
-APP_DIR=/home/ubuntu/socialempires bash ~/deploy-socialempires.sh claude/awesome-archimedes-y5nefp
+APP_DIR=/home/ubuntu/socialempires bash ~/deploy-socialempires.sh feature/html5-modern
 ```
 
 El script:
@@ -55,7 +55,7 @@ Necesita unos 700 MB libres. Si tu servicio usa otro puerto, añade `PORT=8001` 
 `deploy.sh` no toca contenedores: si detecta el juego en uno, se detiene. Haz una copia de la base de datos, cambia a la rama y reconstruye el servicio de Flask con tu propio archivo compose (`SERVICIO` es su nombre):
 
 ```bash
-git stash push --include-untracked && git switch claude/awesome-archimedes-y5nefp
+git stash push --include-untracked && git switch feature/html5-modern
 ```
 
 ```bash

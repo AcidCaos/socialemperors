@@ -6,9 +6,14 @@ Reimplementación moderna del juego de estrategia isométrico **Social Empires**
 
 El objetivo de esta edición (`v2`) es ejecutar Social Empires directamente en **Chrome, Edge, Firefox, Safari, Android e iOS** sin Flash Player, sin Ruffle y sin emuladores WebAssembly, servido bajo `https://socialempires.duckdns.org/html5/`.
 
-## Jugar en Chrome con el servidor Flask
+## Jugar con el servidor Flask
 
-`/play.html` y `/html5` abren un cliente HTML5 (Canvas, sin Flash ni Ruffle) que usa las cuentas y partidas del servidor Flask.
+`/play.html` y `/html5` abren un cliente HTML5 (Canvas, sin Flash ni Ruffle) que usa las cuentas y partidas del servidor Flask. Funciona en Chrome, Edge, Firefox y Safari, en escritorio y móvil.
+
+- Mapa isométrico, construcción, producción, entrenamiento, tala, objetivos, mercado y territorio
+- Escaramuzas, visitas a vecinos y aliados
+- Tema claro, oscuro o automático, tutorial inicial, sonidos y partículas opcionales
+- Los mismos ID, gráficos y partidas del juego original
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
