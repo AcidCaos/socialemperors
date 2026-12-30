@@ -332,6 +332,17 @@ const flows = {
     check(true, 'y cambia con él al instante');
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.keyboard.press('Escape');
+    // Un corte justo al volver a casa ofrece reintentar, y la partida sigue ahí.
+    await page.locator('[data-tool="allies"]').click();
+    await page.locator('[data-pid="1111"]').click();
+    await t.until(() => document.body.dataset.mode === 'visit' && document.body.dataset.view === 'game');
+    await page.route('**/api/game-save', route => route.fulfill({ status: 200, contentType: 'text/plain', body: 'corte' }));
+    await page.locator('#leave').click();
+    await page.locator('#loading-retry').waitFor();
+    await page.unroute('**/api/game-save');
+    await page.locator('#loading-retry').click();
+    await t.until(() => document.body.dataset.mode === 'home' && document.body.dataset.view === 'game');
+    check(true, 'tras un fallo del servidor se puede reintentar');
     await t.context.close();
   },
 

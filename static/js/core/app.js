@@ -33,7 +33,14 @@ export async function go(name, params = {}, { text = 'Preparando el mapa…', li
   await wait(app.scene ? 260 : 0); // Lo que tarda el velo en cubrir la escena anterior.
   app.scene?.leave?.();
   const scene = scenes[name];
-  await scene.enter(params);
+  try {
+    await scene.enter(params);
+  } catch (error) {
+    if (!app.scene?.map) throw error; // El acceso muestra sus propios errores.
+    if (error.status === 401) await go('auth', { message: 'Tu sesión terminó. Vuelve a entrar.' });
+    else failed(error);
+    return;
+  }
   app.scene = scene;
   document.body.dataset.mode = name;
   if (scene.map) await settled(text, limit);

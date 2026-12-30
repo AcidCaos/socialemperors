@@ -38,7 +38,7 @@ const sheets = { shop: () => app.shop.open(), battles: openBattles, allies: () =
 
 app.tool = name => {
   const { engine, scene } = app;
-  if (dialogOpen() || !scene?.map) return;
+  if (dialogOpen() || !scene?.map || document.body.dataset.view !== 'game') return;
   if (name === 'home') { scene.home(); return; }
   if (name === 'box') {
     app.boxTool(!engine.boxTool);
