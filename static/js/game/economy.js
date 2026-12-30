@@ -1,7 +1,6 @@
 // Recursos, producción, población y precios. Son las mismas cuentas del servidor,
 // que es quien decide: aquí solo sirven para mostrar y avisar antes de enviar.
-import { $, RESOURCE, number, short } from './ui.js';
-import { sprite } from './animator.js';
+import { RESOURCE, number } from '../core/format.js';
 
 export const state = { resources: {}, config: null, market: {}, offset: 0 };
 export const now = () => Date.now() / 1000 + state.offset;
@@ -56,64 +55,14 @@ export function yieldOf(entity) {
 
 export const freePopulation = () => state.resources.populationMax - state.resources.population;
 
-export function setResources(resources) {
-  const before = state.resources;
-  state.resources = resources;
-  for (const key of ['coins', 'wood', 'stone', 'food', 'cash']) {
-    const node = $(`res-${key}`);
-    node.textContent = short(resources[key]);
-    node.parentElement.title = `${node.previousElementSibling.alt}: ${number(resources[key])}`;
-    if (before[key] !== undefined && before[key] !== resources[key]) {
-      node.classList.remove('up', 'down');
-      void node.offsetWidth;
-      node.classList.add(resources[key] > before[key] ? 'up' : 'down');
-    }
-  }
-  const population = $('res-population');
-  population.textContent = `${resources.population}/${resources.populationMax}`;
-  population.classList.toggle('full', resources.population >= resources.populationMax);
-  $('level-number').textContent = resources.level;
+// Experiencia dentro del nivel actual: [ganada, necesaria, título].
+export function levelProgress() {
+  const { level, xp } = state.resources;
   const { levels } = state.config;
-  const from = levels[Math.max(0, resources.level - 1)]?.[0] ?? 0;
-  const to = levels[resources.level]?.[0] ?? resources.xp;
-  $('xp-bar').style.width = `${Math.max(0, Math.min(100, (resources.xp - from) / Math.max(1, to - from) * 100))}%`;
-  $('xp-text').textContent = `${short(resources.xp)} / ${short(to)}`;
-  $('level').title = `Nivel ${resources.level}: ${levels[Math.max(0, resources.level - 1)]?.[1] ?? ''}`;
+  const from = levels[Math.max(0, level - 1)]?.[0] ?? 0;
+  const to = levels[level]?.[0] ?? xp;
+  return [Math.max(0, xp - from), Math.max(1, to - from), levels[Math.max(0, level - 1)]?.[1] ?? ''];
 }
 
-const icons = {};
-export function uiImage(name) {
-  icons[name] ??= Object.assign(new Image(), { src: `/assets/html5/ui/${name}.webp` });
-  return icons[name];
-}
-
-// Globo de «listo para recoger» y barras de producción o entrenamiento.
-export function drawBubble(g, entity, time) {
-  const top = entity.sy - 54 * entity.height - 66 - (sprite(entity.item.sprite || '').ready ? 0 : 10);
-  const image = uiImage(RESOURCE[entity.item.collect_type].icon);
-  const y = top + Math.sin(time * 3 + entity.uid) * 5;
-  g.beginPath();
-  g.arc(entity.sx, y, 26, 0, Math.PI * 2);
-  g.moveTo(entity.sx - 9, y + 23);
-  g.lineTo(entity.sx, y + 38);
-  g.lineTo(entity.sx + 9, y + 23);
-  g.fillStyle = '#fff6d2';
-  g.strokeStyle = '#3d2212';
-  g.lineWidth = 3;
-  g.stroke();
-  g.fill();
-  if (image.complete && image.naturalWidth) {
-    const scale = Math.min(34 / image.naturalWidth, 34 / image.naturalHeight);
-    g.drawImage(image, entity.sx - image.naturalWidth * scale / 2, y - image.naturalHeight * scale / 2, image.naturalWidth * scale, image.naturalHeight * scale);
-  }
-}
-
-export function drawBar(g, entity, ratio, color) {
-  const y = entity.sy - 54 * entity.height - 40;
-  g.fillStyle = '#3d2212';
-  g.fillRect(entity.sx - 34, y, 68, 12);
-  g.fillStyle = '#7d5a38';
-  g.fillRect(entity.sx - 32, y + 2, 64, 8);
-  g.fillStyle = color;
-  g.fillRect(entity.sx - 32, y + 2, 64 * Math.max(0, Math.min(1, ratio)), 8);
-}
+// Fuerza de un grupo (ley de Lanchester): sirve para avisar antes de una derrota segura.
+export const strength = list => list.reduce((sum, [item, amount]) => sum + amount * Math.sqrt(item.life * item.attack), 0);

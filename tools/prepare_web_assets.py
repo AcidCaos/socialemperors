@@ -46,7 +46,7 @@ def prepare_assets():
     owner = {directory: name for name, directory in runtimes.items()}
     shell_files = list((ROOT / 'static').glob('*.js')) + list((ROOT / 'static').glob('*.css'))
     shell_files += list((ROOT / 'templates' / 'css').glob('*.css'))
-    shell_files += list((ROOT / 'static' / 'js').glob('*.js')) + list((ROOT / 'static' / 'css').glob('*.css'))
+    shell_files += list((ROOT / 'static' / 'js').rglob('*.js')) + list((ROOT / 'static' / 'css').glob('*.css'))
     for source in runtime_sources + shell_files:
         raw = source.read_bytes()
         variants = {'.gz': gzip.compress(raw, compresslevel=6, mtime=0),

@@ -2,82 +2,92 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <title>Social Empires</title>
-  <meta name="theme-color" content="#3d2212">
+  <meta name="description" content="Construye tu imperio, entrena un ejército y conquista islas. Juega en el navegador, sin instalar nada.">
+  <meta name="theme-color" content="#ffffff">
   <link rel="icon" href="/img/icon.gif">
+  <link rel="preload" href="/assets/html5/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/css/html5.css?v={{ revision }}">
-  <link rel="modulepreload" href="/html5-client/{{ revision }}/engine.js">
-  <link rel="modulepreload" href="/html5-client/{{ revision }}/api.js">
+  <link rel="modulepreload" href="/html5-client/{{ revision }}/main.js">
+  <link rel="modulepreload" href="/html5-client/{{ revision }}/engine/engine.js">
+  <link rel="modulepreload" href="/html5-client/{{ revision }}/scenes/home.js">
 </head>
 <body data-view="loading">
   <canvas id="map" aria-label="Mapa del imperio"></canvas>
 
   <section id="loading" aria-live="polite">
-    <h1 class="logo">Social Empires</h1>
-    <div class="bar"><i id="loading-bar"></i></div>
+    <p class="logo" aria-hidden="true">Social Empires</p>
+    <div class="meter"><i id="loading-bar"></i></div>
     <p id="loading-text">Cargando…</p>
     <button id="loading-retry" class="btn" hidden>Reintentar</button>
   </section>
 
-  <section id="auth">
-    <h1 class="logo">Social Empires</h1>
-    <form id="auth-form" class="parchment" novalidate>
-      <div class="tabs" role="tablist">
+  <main id="auth">
+    <div class="auth-card">
+      <h1 class="logo">Social Empires</h1>
+      <h2 id="auth-title">Vuelve a tu imperio</h2>
+      <div class="segments" role="tablist" aria-label="Acceso">
         <button type="button" role="tab" id="tab-login" aria-selected="true">Entrar</button>
         <button type="button" role="tab" id="tab-register" aria-selected="false">Crear cuenta</button>
       </div>
-      <label for="username"><span id="username-label">Usuario o correo</span>
-        <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" required></label>
-      <label for="email" id="email-field" hidden>Correo electrónico
-        <input id="email" name="email" type="email" autocomplete="email" maxlength="254"></label>
-      <label for="password">Contraseña
-        <input id="password" name="password" type="password" autocomplete="current-password" minlength="10" maxlength="128" required></label>
-      <p class="hint" id="auth-hint" hidden>Usuario: 3 a 32 letras, números o guiones bajos. Contraseña: 10 caracteres o más.</p>
-      <p class="error" id="auth-error" role="alert"></p>
-      <button class="btn big" id="auth-submit" type="submit">Entrar</button>
-      <a id="admin-link" href="/admin" hidden>Tu cuenta es administradora: abrir el panel</a>
-    </form>
-  </section>
+      <form id="auth-form" novalidate>
+        <label for="username"><span id="username-label">Usuario o correo</span>
+          <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" required></label>
+        <label for="email" id="email-field" hidden><span>Correo electrónico</span>
+          <input id="email" name="email" type="email" autocomplete="email" maxlength="254"></label>
+        <label for="password"><span>Contraseña</span>
+          <span class="reveal"><input id="password" name="password" type="password" autocomplete="current-password" minlength="10" maxlength="128" required>
+          <button type="button" id="reveal" aria-label="Mostrar contraseña"><i data-icon="eye"></i></button></span></label>
+        <p class="hint" id="auth-hint" hidden>Usuario: de 3 a 32 letras, números o guiones bajos. Contraseña: 10 caracteres o más.</p>
+        <p class="error" id="auth-error" role="alert"></p>
+        <button class="btn big" id="auth-submit" type="submit">Entrar</button>
+        <a id="admin-link" href="/admin" hidden>Tu cuenta es administradora: abrir el panel</a>
+      </form>
+    </div>
+  </main>
 
   <div id="hud">
     <header id="top">
-      <div id="level" class="plate">
-        <span id="level-number" title="Nivel">1</span>
-        <div><button id="empire-name" title="Cambiar nombre"></button><div class="bar"><i id="xp-bar"></i><b id="xp-text"></b></div></div>
+      <div id="level" class="surface">
+        <span class="ring"><b id="level-number">1</b></span>
+        <span class="who"><button id="empire-name" title="Cambiar el nombre"></button><small id="xp-text"></small></span>
       </div>
-      <div id="resources" class="plate">
-        <span class="res" title="Oro"><img src="/assets/html5/ui/gold.webp" alt="Oro"><b id="res-coins">0</b></span>
-        <span class="res" title="Madera"><img src="/assets/html5/ui/wood.webp" alt="Madera"><b id="res-wood">0</b></span>
-        <span class="res" title="Piedra"><img src="/assets/html5/ui/stone.webp" alt="Piedra"><b id="res-stone">0</b></span>
-        <span class="res" title="Comida"><img src="/assets/html5/ui/food.webp" alt="Comida"><b id="res-food">0</b></span>
-        <span class="res" title="Cash"><img src="/assets/html5/ui/cash.webp" alt="Cash"><b id="res-cash">0</b></span>
+      <div id="resources" class="surface">
+        <span class="res" data-name="Oro"><img src="/assets/html5/ui/gold.webp" alt="Oro"><b id="res-coins">0</b></span>
+        <span class="res" data-name="Madera"><img src="/assets/html5/ui/wood.webp" alt="Madera"><b id="res-wood">0</b></span>
+        <span class="res" data-name="Piedra"><img src="/assets/html5/ui/stone.webp" alt="Piedra"><b id="res-stone">0</b></span>
+        <span class="res" data-name="Comida"><img src="/assets/html5/ui/food.webp" alt="Comida"><b id="res-food">0</b></span>
+        <button class="res" data-name="Cash"><img src="/assets/html5/ui/cash.webp" alt="Cash"><b id="res-cash">0</b></button>
         <span class="res" title="Población"><img src="/assets/html5/ui/pop.webp" alt="Población"><b id="res-population">0</b></span>
       </div>
-      <button id="open-settings" class="btn icon" title="Ajustes" aria-label="Ajustes">☰</button>
+      <button id="open-settings" class="round surface" title="Ajustes" aria-label="Ajustes"><i data-icon="settings"></i></button>
     </header>
 
-    <aside id="objective" class="parchment" hidden></aside>
+    <aside id="objective" class="surface" aria-label="Objetivo" hidden></aside>
+    <div id="scene" class="surface" hidden></div>
+    <div id="placing" class="surface" hidden></div>
+    <section id="panel" class="surface" aria-label="Selección" hidden></section>
+    <canvas id="minimap" class="surface" width="400" height="200" aria-label="Minimapa"></canvas>
 
-    <div id="scene" class="parchment" hidden></div>
-    <div id="placing" class="parchment" hidden></div>
-
-    <section id="panel" class="parchment" hidden></section>
-
-    <canvas id="minimap" width="180" height="90" aria-label="Minimapa"></canvas>
-
-    <nav id="tools">
-      <button data-tool="shop" title="Construir (B)"><img src="/assets/html5/ui/hammer.webp" alt=""><span>Construir</span></button>
-      <button data-tool="army" title="Seleccionar ejército (E)"><img src="/assets/html5/ui/units.webp" alt=""><span>Ejército</span></button>
-      <button data-tool="box" title="Seleccionar en recuadro (R o Mayús + arrastrar)"><img src="/assets/html5/ui/pointer.webp" alt=""><span>Recuadro</span></button>
-      <button data-tool="storage" title="Almacén"><img src="/assets/html5/ui/chest.webp" alt=""><span>Almacén</span></button>
-      <button data-tool="battles" title="Batallas"><img src="/assets/html5/ui/sword.webp" alt=""><span>Batallas</span></button>
-      <button data-tool="neighbors" title="Vecinos"><img src="/assets/html5/ui/world.webp" alt=""><span>Vecinos</span></button>
-      <button data-tool="home" title="Ir al ayuntamiento (H)"><img src="/assets/html5/ui/home.webp" alt=""><span>Mi pueblo</span></button>
+    <nav id="tools" class="surface" aria-label="Herramientas">
+      <button data-tool="shop" class="primary" title="Construir (B)"><i data-icon="hammer"></i><span>Construir</span></button>
+      <button data-tool="battles" title="Batallas"><i data-icon="swords"></i><span>Batallas</span></button>
+      <button data-tool="allies" title="Aliados y vecinos (V)"><i data-icon="users"></i><span>Aliados</span><b id="allies-badge" class="badge" hidden></b></button>
+      <button data-tool="army" title="Elegir ejército (E)"><i data-icon="shield"></i><span>Ejército</span></button>
+      <button data-tool="box" title="Elegir con recuadro (R o Mayús + arrastrar)" aria-pressed="false"><i data-icon="square-dashed-mouse-pointer"></i><span>Recuadro</span></button>
+      <button data-tool="home" title="Ir al ayuntamiento (H)"><i data-icon="house"></i><span>Centro</span></button>
     </nav>
+
+    <aside id="sheet" class="surface" aria-labelledby="sheet-title" inert>
+      <header><h2 id="sheet-title"></h2><button id="sheet-close" class="round" aria-label="Cerrar"><i data-icon="x"></i></button></header>
+      <div id="sheet-body"></div>
+    </aside>
   </div>
 
-  <dialog id="dialog"><div class="ribbon"><h2 id="dialog-title"></h2><button id="dialog-close" aria-label="Cerrar">✕</button></div><div id="dialog-body"></div></dialog>
+  <div id="coach" hidden><div id="coach-spot"></div><div id="coach-card" class="surface" role="dialog" aria-label="Tutorial"></div></div>
+
+  <dialog id="dialog" aria-labelledby="dialog-title"><header><h2 id="dialog-title"></h2><button id="dialog-close" class="round" aria-label="Cerrar"><i data-icon="x"></i></button></header><div id="dialog-body"></div></dialog>
   <div id="toasts" role="status" aria-live="polite"></div>
   <noscript>Activa JavaScript para jugar a Social Empires.</noscript>
   <script type="module" src="/html5-client/{{ revision }}/main.js"></script>

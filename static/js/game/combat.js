@@ -1,6 +1,6 @@
 // Movimiento, órdenes y combate de las unidades. Lo usan el imperio y las batallas.
-import { ANIM } from './animator.js';
-import { animate, dyingTime, face, TILE_X, TILE_Y, toWorld } from './engine.js';
+import { ANIM } from '../engine/assets.js';
+import { animate, dyingTime, face, TILE_X, TILE_Y, toWorld } from '../engine/world.js';
 
 const LOGIC_FPS = 30; // attack_interval del juego original va en fotogramas a 30 por segundo
 const AGGRO = { 0: 7, 1: 8 };
@@ -65,10 +65,11 @@ export class Floating {
     const t = (now - this.now) / 1.3;
     const y = this.y - t * 46;
     g.globalAlpha = Math.max(0, 1 - t * t);
-    g.font = '900 24px "Trebuchet MS", sans-serif';
+    g.font = '800 24px "Inter Variable", system-ui, sans-serif';
     g.textAlign = 'center';
     g.lineWidth = 5;
-    g.strokeStyle = '#2b1608';
+    g.lineJoin = 'round';
+    g.strokeStyle = 'rgba(12,20,34,.85)';
     g.strokeText(this.text, this.x, y);
     g.fillStyle = this.color;
     g.fillText(this.text, this.x, y);
@@ -301,6 +302,7 @@ export class Simulation {
     }
     face(entity, target.x - (target.width - 1) / 2 - entity.x, target.y - (target.height - 1) / 2 - entity.y);
     animate(entity, ANIM.HARVEST, now);
+    if (Math.floor(order.since / 0.7) !== Math.floor((order.since + seconds) / 0.7)) this.handlers.chop?.(entity, target);
     order.since += seconds;
     if (order.since >= 3.2 && !order.sent) {
       order.sent = true;
@@ -331,6 +333,7 @@ export class Simulation {
     const amount = Math.max(1, Math.round(base - (target.item.defense || 0)));
     target.hp -= amount;
     target.hurtAt = this.now;
+    this.handlers.hurt?.(target, source);
     if (critical) this.world.effects.push(new Floating(target.x, target.y, `${amount}!`, '#ffd23f', this.now));
     if (target.hp <= 0) { this.kill(target); return; }
     // Quien recibe un golpe sin tener objetivo se defiende.

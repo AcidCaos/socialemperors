@@ -96,3 +96,13 @@ export const finishSkirmish = body => {
   const id = uuid();
   return serial(() => request('/api/html5/skirmish-reward', { ...body, request: id }, { retries: 4 }));
 };
+
+// Aliados: el servicio social responde {ok, data} o {ok: false, error: {code, message}}.
+export async function social(action, data = {}) {
+  const response = await fetch('/api/social', { method: 'POST', credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': state.csrf },
+    body: JSON.stringify({ id: uuid(), action, data }) }).catch(() => null);
+  const answer = await response?.json().catch(() => null);
+  if (!answer?.ok) throw new ApiError(answer?.error?.code || 'offline', answer?.error?.message || 'No hay conexión con el servidor. Inténtalo de nuevo.', response?.status);
+  return answer.data;
+}
