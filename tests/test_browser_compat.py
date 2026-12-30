@@ -60,7 +60,7 @@ def test_empty_render_external_url_falls_back_to_request_origin(monkeypatch):
     register(client, 'origin_player')
     uid = user_id(client)
 
-    html = client.get('/play.html').get_data(as_text=True)
+    html = client.get('/ruffle.html').get_data(as_text=True)
     assert 'http://localhost' in html
     assert 'window.location.origin' in html
     assert 'preferredRenderer' in html
@@ -75,7 +75,7 @@ def test_empty_render_external_url_falls_back_to_request_origin(monkeypatch):
 def test_service_worker_skips_navigations_and_matches_shell_versions():
     client = app.test_client()
     register(client, 'sw_player')
-    html = client.get('/play.html').get_data(as_text=True)
+    html = client.get('/ruffle.html').get_data(as_text=True)
 
     sw_response = client.get('/sw.js')
     assert sw_response.status_code == 200

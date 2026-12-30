@@ -25,7 +25,7 @@ def _ruffle_params(html):
 def test_ruffle_page_detects_flash_before_loading_runtime_and_signs_requests():
     client = app.test_client()
     register(client, 'ruffle_dual')
-    html = client.get('/play.html').get_data(as_text=True)
+    html = client.get('/ruffle.html').get_data(as_text=True)
 
     detect = html.index('/static/flash-detect.js')
     runtime = re.search(r'/static/vendor/ruffle/0\.8\.0/(?:build/[a-f0-9]{20}/)?ruffle\.js', html)
@@ -52,7 +52,7 @@ def test_legacy_page_embeds_native_flash_with_signed_key_and_warning():
     assert '<embed' in html
     assert re.search(r'user_key=[0-9]{1,10}\.[0-9a-f]{64}', html)
     assert 'no recibe parches de seguridad' in html
-    assert "window.location.replace('/play.html')" in html
+    assert "window.location.replace('/ruffle.html')" in html
     assert html.index('/static/flash-detect.js') < html.index('<object')
 
 
@@ -154,7 +154,7 @@ def test_pages_do_not_embed_a_foreign_server_url(monkeypatch):
     monkeypatch.setenv('RENDER_EXTERNAL_URL', 'https://otro-despliegue.onrender.com')
     client = app.test_client()
     register(client, 'azure_player')
-    for path in ('/flash.html', '/play.html'):
+    for path in ('/flash.html', '/ruffle.html'):
         html = client.get(path).get_data(as_text=True)
         assert 'onrender.com' not in html, path
         assert 'window.location.origin' in html, path
@@ -178,7 +178,7 @@ def test_origin_check_accepts_request_host_and_external_url(monkeypatch):
 def test_optional_ruffle_nightly_channel_is_served_and_selectable():
     client = app.test_client()
     register(client, 'nightly_channel')
-    html = client.get('/play.html').get_data(as_text=True)
+    html = client.get('/ruffle.html').get_data(as_text=True)
     assert "ruffle=(stable|nightly)" in html and 'se.ruffleChannel' in html
     assert '/static/vendor/ruffle/nightly/' in html
     # La estable sigue siendo la predeterminada.

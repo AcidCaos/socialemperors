@@ -1,0 +1,419 @@
+"""API del cliente HTML5: cuentas, recursos, reglas de juego y batallas."""
+import json
+import os
+import stat
+import subprocess
+import sys
+import time
+import uuid
+
+import pytest
+
+import database
+import html5_game as rules
+import server
+from get_game_config import get_game_config
+
+PASSWORD = 'clave-segura-123'
+
+
+@pytest.fixture()
+def client(tmp_path, monkeypatch):
+    monkeypatch.delenv('DATABASE_URL', raising=False)
+    monkeypatch.delenv('RENDER', raising=False)
+    monkeypatch.setenv('LOCAL_DATABASE_PATH', str(tmp_path / 'game.sqlite3'))
+    database.initialize()
+    server.app.config.update(TESTING=True)
+    return server.app.test_client()
+
+
+class Player:
+    """Un navegador con sesión propia."""
+
+    def __init__(self, http=None):
+        self.http = http or server.app.test_client()
+        self.csrf = self.http.get('/api/html5/session').json['csrf']
+
+    def post(self, path, body=None, **headers):
+        return self.http.post(path, json=body or {}, headers={'X-CSRF-Token': self.csrf, **headers})
+
+    def register(self, name=None):
+        self.name = name or 'u' + uuid.uuid4().hex[:10]
+        answer = self.post('/api/html5/register', {'username': self.name, 'password': PASSWORD, 'email': self.name + '@example.com'})
+        assert answer.status_code == 200, answer.data
+        self.csrf = answer.json['csrf']
+        return self
+
+    def save(self):
+        answer = self.http.get('/api/game-save')
+        assert answer.status_code == 200, answer.data
+        return answer.json
+
+    def do(self, cmd, **args):
+        return self.post('/api/html5/command', {'cmd': cmd, 'args': args})
+
+    def edit(self, change):
+        """Modifica el guardado directamente para preparar un escenario."""
+        with database.connection() as conn:
+            row = conn.execute('SELECT s.user_id,s.payload FROM game_saves s JOIN accounts a ON a.user_id=s.user_id WHERE a.username=?', (self.name,)).fetchone()
+            save = json.loads(row[1])
+            change(save, save['maps'][0])
+            conn.execute('UPDATE game_saves SET payload=? WHERE user_id=?', (json.dumps(save), row[0]))
+        return row[0]
+
+
+@pytest.fixture()
+def player(client):
+    return Player(client).register()
+
+
+def rich(save, town):
+    town.update(coins=10 ** 6, wood=10 ** 6, stone=10 ** 6, food=10 ** 6)
+    save['playerInfo']['cash'] = 1000
+
+
+def rows(player, item_id):
+    return [row for row in player.save()['map']['items'] if row[0] == item_id]
+
+
+# ------------------------------------------------------------ recursos y página
+
+@pytest.mark.parametrize('path', ['images_new/CESPED.jpg', 'images_new/NIEVE.jpg', 'buildingthumbs/arbol1.jpg',
+                                  'buildingthumbs/casa1.jpg', 'html5/sprites/casa1.json', 'html5/sprites/casa1.webp',
+                                  'html5/ui/gold.webp'])
+def test_assets_route_serves_the_files_that_were_404(client, path):
+    answer = client.get('/assets/' + path)
+    assert answer.status_code == 200 and len(answer.data) > 100
+
+
+@pytest.mark.parametrize('path', ['../server.py', '..%2fserver.py', 'html5/../../server.py'])
+def test_assets_route_cannot_escape(client, path):
+    assert client.get('/assets/' + path).status_code == 404
+
+
+def test_every_catalog_image_exists(client):
+    items = client.get('/api/html5/catalog').json
+    assert isinstance(items, list) and len(items) > 1600
+    assert {'id', 'name', 'type', 'width', 'height', 'life', 'attack', 'thumb'} <= set(items[0])
+    base = server.ASSETS_DIR
+    for item in items:
+        if item['thumb']:
+            assert os.path.isfile(os.path.join(base, item['thumb'].removeprefix('/assets/')))
+        if item['sprite']:
+            for suffix in ('.json', '.webp'):
+                assert os.path.isfile(os.path.join(base, item['sprite'].removeprefix('/assets/') + suffix))
+        if item['in_store'] == 1:
+            assert item['thumb'] or item['sprite'], item['name']
+
+
+def test_catalog_is_compressed_and_revalidated(client):
+    first = client.get('/api/html5/catalog', headers={'Accept-Encoding': 'br'})
+    assert first.headers['Content-Encoding'] == 'br' and len(first.data) < 200_000
+    again = client.get('/api/html5/catalog', headers={'Accept-Encoding': 'br', 'If-None-Match': first.headers['ETag']})
+    assert again.status_code == 304
+
+
+def test_page_has_no_flash_or_ruffle(player):
+    for path in ('/play.html', '/html5', '/html5/'):
+        page = player.http.get(path)
+        assert page.status_code == 200
+        text = page.get_data(as_text=True).lower()
+        assert 'ruffle' not in text and '.swf' not in text and '<embed' not in text and '<object' not in text
+    script = page.get_data(as_text=True).split('/html5-client/')[1].split('"')[0]
+    answer = player.http.get('/html5-client/' + script)
+    assert answer.status_code == 200 and 'immutable' in answer.headers['Cache-Control']
+
+
+def test_play_sends_visitors_to_login(client):
+    assert client.get('/play.html').headers['Location'] == '/html5'
+    assert client.get('/html5').status_code == 200
+
+
+# --------------------------------------------------------------------- cuentas
+
+def test_register_login_logout(client):
+    player = Player(client).register('maria_1')
+    assert client.get('/api/html5/session').json['authenticated']
+    assert player.save()['playerInfo']['username'] == 'maria_1'
+    player.csrf = player.post('/api/html5/logout').json['csrf']
+    assert client.get('/api/game-save').status_code == 401
+    bad = player.post('/api/html5/login', {'username': 'maria_1', 'password': 'otra-clave-999'})
+    assert bad.status_code == 401 and 'incorrectos' in bad.json['message']
+    good = player.post('/api/html5/login', {'username': 'MARIA_1@example.com', 'password': PASSWORD})
+    assert good.status_code == 200 and good.json['username'] == 'maria_1'
+
+
+@pytest.mark.parametrize('fields,status', [
+    ({'username': 'ab', 'password': PASSWORD, 'email': 'a@example.com'}, 400),
+    ({'username': 'valido', 'password': 'corta', 'email': 'a@example.com'}, 400),
+    ({'username': 'valido', 'password': PASSWORD, 'email': 'no-es-correo'}, 400),
+    ({'username': ['x'], 'password': PASSWORD, 'email': 'a@example.com'}, 400),
+])
+def test_register_validation(client, fields, status):
+    answer = Player(client).post('/api/html5/register', fields)
+    assert answer.status_code == status and answer.json['message']
+
+
+def test_duplicate_user_and_form_login_share_accounts(client):
+    Player(client).register('pepe')
+    assert Player().post('/api/html5/register', {'username': 'pepe', 'password': PASSWORD, 'email': 'z@example.com'}).status_code == 409
+    other = server.app.test_client()
+    csrf = other.get('/').get_data(as_text=True).split('name="csrf" value="')[1].split('"')[0]
+    answer = other.post('/', data={'csrf': csrf, 'username': 'pepe', 'password': PASSWORD})
+    assert answer.headers['Location'] == '/play.html'
+    assert other.get('/play.html').status_code == 200
+
+
+def test_csrf_and_origin_are_required(player):
+    body = {'cmd': 'exchange', 'args': {}}
+    assert player.http.post('/api/html5/command', json=body).status_code == 403
+    assert player.post('/api/html5/command', body, Origin='https://malo.example').status_code == 403
+    assert player.post('/api/html5/command', body, **{'X-Game-Generation': '77'}).status_code == 409
+
+
+def test_secret_key_survives_restarts_and_is_shared(tmp_path):
+    env = {**os.environ, 'LOCAL_DATABASE_PATH': str(tmp_path / 'a.sqlite3')}
+    env.pop('SECRET_KEY', None)
+    code = 'from accounts import persistent_secret_key as k; print(k())'
+    runs = [subprocess.Popen([sys.executable, '-c', code], env=env, stdout=subprocess.PIPE, text=True) for _ in range(3)]
+    keys = {run.communicate()[0].strip().splitlines()[-1] for run in runs}
+    assert len(keys) == 1 and len(keys.pop()) == 64
+    assert stat.S_IMODE((tmp_path / '.secret_key').stat().st_mode) == 0o600
+
+
+# --------------------------------------------------------------- reglas de juego
+
+def test_game_save_contract(player):
+    data = player.save()
+    assert {'playerInfo', 'map', 'privateState', 'neighbors', 'resources', 'objective'} <= set(data)
+    assert all(len(row) == 8 and isinstance(row[6], list) and isinstance(row[7], dict) for row in data['map']['items'])
+    assert data['resources']['populationMax'] == 11 and data['resources']['population'] == 6
+    assert any(row[0] in rules.ENEMY_PATROL_IDS for row in data['map']['items'])
+
+
+def test_buy_charges_and_persists(player):
+    before = player.save()['resources']
+    answer = player.do('buy', id=10, x=47, y=55)
+    assert answer.status_code == 200, answer.data
+    assert answer.json['resources']['wood'] == before['wood'] - 60
+    assert answer.json['changes'][0][1][:3] == [10, 47, 55]
+    assert rows(player, 10)[0][1:3] == [47, 55]
+
+
+@pytest.mark.parametrize('args,error', [
+    (dict(id=10, x=52, y=52), 'occupied'), (dict(id=10, x=10, y=10), 'land_not_owned'), (dict(id=10, x=40, y=45), 'land_not_owned'),
+    (dict(id=22, x=48, y=58), 'not_enough'), (dict(id=26, x=47, y=55), 'not_available'), (dict(id=999999, x=47, y=55), 'not_available'),
+    (dict(id='10', x=47, y=55), 'invalid_argument'), (dict(id=10, x=-1, y=5), 'invalid_argument'), (dict(id=True, x=1, y=5), 'invalid_argument'),
+])
+def test_buy_rejections_leave_the_save_untouched(player, args, error):
+    before = player.save()['resources']
+    answer = player.do('buy', **args)
+    assert (answer.status_code, answer.json['error']) == (409, error)
+    assert player.save()['resources'] == before
+
+
+def test_retry_with_same_request_is_not_charged_twice(player):
+    body = {'cmd': 'buy', 'args': {'id': 10, 'x': 47, 'y': 55}, 'request': 'reintento-0001'}
+    first, second = player.post('/api/html5/command', body), player.post('/api/html5/command', body)
+    assert second.json['duplicate'] and first.json['resources'] == second.json['resources']
+    assert len(rows(player, 10)) == 1
+
+
+def test_villager_farm_cycle(player):
+    now = time.time()
+    assert player.do('buy', id=10, x=47, y=55).status_code == 200
+    assert player.do('train', id=26, x=52, y=52).status_code == 200
+    assert not rows(player, 500)
+    player.edit(lambda save, town: [row[7].update(queue=[[500, int(now) - 1]]) for row in town['items'] if row[7].get('queue')])
+    villager = rows(player, 500)[0]
+    assert player.do('collect', id=10, x=47, y=55).json['error'] == 'no_workers'
+    pushed = player.do('push_unit', id=500, x=villager[1], y=villager[2], bid=10, bx=47, by=55)
+    assert pushed.status_code == 200 and not rows(player, 500)
+    assert player.do('collect', id=10, x=47, y=55).json['error'] == 'not_ready'
+    player.edit(lambda save, town: [row.__setitem__(4, int(now) - 40) for row in town['items'] if row[0] == 10])
+    food = player.save()['resources']['food']
+    done = player.do('collect', id=10, x=47, y=55)
+    assert done.json['resources']['food'] == food + 15 and done.json['events'][0]['resource'] == 'f'
+    assert player.do('collect', id=10, x=47, y=55).json['error'] == 'not_ready'
+    assert player.do('pop_unit', id=10, x=47, y=55).status_code == 200
+    assert len(rows(player, 500)) == 1
+
+
+def test_harvest_needs_workers_and_is_limited(player):
+    player.edit(rich)
+    trees = [row for row in player.save()['map']['items'] if row[0] in rules.TREES]
+    assert player.do('harvest', id=trees[0][0], x=trees[0][1], y=trees[0][2]).json['error'] == 'no_workers'
+    player.edit(lambda save, town: town['items'].append([500, 50, 58, 0, 0, 0, [], {}]))
+    answers = [player.do('harvest', id=row[0], x=row[1], y=row[2]) for row in trees[:5]]
+    assert answers[0].status_code == 200 and answers[-1].json['error'] == 'not_ready'
+    assert answers[0].json['events'][0] == {'type': 'collect', 'resource': 'w', 'amount': 20, 'x': trees[0][1], 'y': trees[0][2]}
+
+
+def test_move_sell_store_upgrade(player):
+    player.edit(rich)
+    assert player.post('/api/game-save/move', dict(id=1, x=44, y=50, nx=44, ny=58)).status_code == 200
+    assert player.do('move', id=1, x=44, y=58, nx=52, ny=52).json['error'] == 'occupied'
+    assert player.do('move', id=1, x=44, y=58, nx=45, ny=58).status_code == 200  # Se solapa consigo misma.
+    assert player.do('upgrade', id=1, x=45, y=58).json['changes'][-1][1][0] == 2
+    assert player.do('orient', id=2, x=45, y=58).json['changes'][-1][1][3] == 1
+    assert player.do('store', id=2, x=45, y=58).json['stored'] == {'2': 1}
+    assert player.do('place_stored', id=2, x=45, y=58).json['stored'] == {}
+    assert player.do('place_stored', id=2, x=48, y=58).json['error'] == 'not_found'
+    wood = player.save()['resources']['wood']
+    assert player.do('sell', id=2, x=45, y=58).json['resources']['wood'] == wood + 3
+    assert player.do('sell', id=26, x=52, y=52).json['error'] == 'not_allowed'
+
+
+def test_training_respects_population(player):
+    player.edit(rich)
+    answers = [player.do('train', id=26, x=52, y=52) for _ in range(6)]
+    assert [answer.status_code for answer in answers] == [200] * 5 + [409]
+    assert answers[-1].json['error'] == 'population'
+
+
+def test_expand_only_to_adjacent_land(player):
+    player.edit(rich)
+    assert player.do('expand', land=1).json['error'] == 'not_available'
+    assert player.do('expand', land=14).status_code == 200
+    assert player.save()['map']['expansions'] == [13, 14]
+
+
+def test_market_exchange_and_name(player):
+    player.edit(rich)
+    assert player.do('trade', resource='w', amount=100).json['error'] == 'not_available'
+    player.edit(lambda save, town: town['items'].append([23, 48, 58, 0, 0, 0, [], {}]))
+    bought = player.do('trade', resource='s', amount=200).json
+    assert bought['resources']['coins'] == 10 ** 6 - 300 and bought['resources']['stone'] == 10 ** 6 + 200
+    assert player.do('trade', resource='s', amount=100, sell=True).status_code == 200
+    assert player.do('exchange').json['resources']['cash'] == 995
+    assert player.do('name_map', name='  Reino   Ñandú ').json['name'] == 'Reino Ñandú'
+    assert player.do('name_map', name='').status_code == 409
+
+
+def test_kill_and_lost_only_accept_the_right_side(player):
+    troll = next(row for row in player.save()['map']['items'] if row[0] in rules.ENEMY_PATROL_IDS)
+    target = dict(id=troll[0], x=troll[1], y=troll[2])
+    assert player.do('unit_lost', **target).json['error'] == 'not_allowed'
+    xp = player.save()['resources']['xp']
+    assert player.do('kill', **target).json['resources']['xp'] > xp
+    assert player.do('kill', id=512, x=50, y=44).json['error'] == 'not_allowed'
+    assert player.do('unit_lost', id=512, x=50, y=44).status_code == 200
+
+
+def test_level_up_pays_reward(player):
+    player.edit(lambda save, town: (rich(save, town), town.update(xp=28)))
+    events = player.do('buy', id=10, x=47, y=55).json['events']
+    assert events[0]['type'] == 'level' and events[0]['level'] == 2
+
+
+def test_objectives_advance_in_order(player):
+    first = player.save()['objective']
+    assert first['id'] == 2 and first['progress'] == 0
+    assert player.do('objective', id=2).json['error'] == 'not_ready'
+    player.edit(lambda save, town: save['privateState']['html5'].update(stats={'train:worker': 1}))
+    assert player.do('objective', id=2).json['objective']['id'] == 7
+    assert player.do('objective', id=2).json['error'] == 'not_available'
+
+
+def test_every_store_item_can_be_bought(player):
+    """Ningún elemento de la tienda debe romper el servidor por datos incompletos."""
+    game_save = {'playerInfo': {'cash': 0}, 'privateState': {}, 'maps': []}
+    for item in get_game_config()['items']:
+        if str(item.get('in_store')) != '1':
+            continue
+        town = {'items': [[26, 52, 52]], 'expansions': [13], 'coins': 10 ** 7, 'wood': 10 ** 7, 'stone': 10 ** 7, 'food': 10 ** 7, 'xp': 0, 'level': 99, 'increasedPopulation': 50}
+        game = rules.Game({**game_save, 'playerInfo': {'cash': 10 ** 6}, 'privateState': {}, 'maps': [town]}, 0, now=1000)
+        rules.execute(game, 'buy', {'id': int(item['id']), 'x': 47, 'y': 47})
+        row = game.town['items'][1]
+        rules.seconds_to_collect(row[0]), rules.production(row, 1)
+        if int(item['trains']):
+            game.town['items'].append([1, 58, 58, 0, 0, 0, [], {}])
+            if item['cost_type'] in 'gwsfc':
+                rules.execute(game, 'train', {'id': row[0], 'x': 47, 'y': 47})
+
+
+# ------------------------------------------------------------------- batallas
+
+def battle(player, **target):
+    squad = [row[:3] for row in player.save()['map']['items'] if row[0] in (512, 516)]
+    return squad, player.post('/api/html5/skirmish/start', {'units': squad, **target})
+
+
+def age_battle(player):
+    player.edit(lambda save, town: save['privateState']['html5']['battle'].update(at=int(time.time()) - 100))
+
+
+def test_skirmish_reward_is_validated_and_paid_once(player):
+    listing = player.http.get('/api/html5/skirmishes').json['skirmishes']
+    assert [entry['level'] for entry in listing] == [1, 3, 5, 8]
+    squad, started = battle(player, id=listing[0]['id'])
+    result = started.json['result']
+    kills = {str(item): amount for item, amount in listing[0]['enemies']}
+    assert started.status_code == 200 and result['units'] == squad
+    body = {'token': result['token'], 'kills': kills, 'lost': squad[:1]}
+    assert player.post('/api/html5/skirmish-reward', body).json['error'] == 'not_ready'
+    age_battle(player)
+    assert player.post('/api/html5/skirmish-reward', {**body, 'kills': {**kills, '525': 50}}).json['error'] == 'invalid_argument'
+    assert player.post('/api/html5/skirmish-reward', {**body, 'token': 'x'}).json['error'] == 'not_found'
+    assert player.post('/api/html5/skirmish-reward', {**body, 'lost': [[500, 1, 1]]}).json['error'] == 'invalid_argument'
+    coins = player.save()['resources']['coins']
+    paid = player.post('/api/html5/skirmish-reward', body).json
+    assert paid['result']['won'] and paid['resources']['coins'] == coins + 1500 + sum(e['amount'] for e in paid['events'] if e.get('reward') == 'g')
+    assert player.post('/api/html5/skirmish-reward', body).json['error'] == 'not_found'
+    assert len([row for row in player.save()['map']['items'] if row[0] in (512, 516)]) == 3
+    assert battle(player, id=listing[0]['id'])[1].json['error'] == 'not_ready'
+    assert battle(player, id=listing[3]['id'])[1].json['error'] == 'level'
+
+
+def test_retreat_pays_no_gold(player):
+    squad, started = battle(player, id='100000006')
+    age_battle(player)
+    answer = player.post('/api/html5/skirmish-reward', {'token': started.json['result']['token'], 'kills': {}, 'lost': []}).json
+    assert not answer['result']['won'] and answer['result']['gold'] == 0
+
+
+def test_every_skirmish_has_reachable_enemies():
+    for mission, _, _, _, _, tiles in rules.SKIRMISHES:
+        items = rules.quest_items(mission)
+        x, y = rules.spawn_point(items, tiles, 5)
+        assert len(tiles) == 25 and tiles[rules.land_id(5, x, y) - 1] != rules.SEA_FRAME
+        assert rules.foes(items)
+
+
+def test_visit_and_attack_other_empires(player):
+    rival = Player().register('rival')
+    rival_id = rival.edit(rich)
+    neighbors = player.save()['neighbors']
+    assert {'rival', 'AcidCaos'} <= {entry['name'] for entry in neighbors}
+    seen = player.http.get('/api/html5/village/' + rival_id).json
+    assert seen['name'] == 'rival' and 'coins' not in seen['map'] and 'privateState' not in seen
+    before = rival.save()
+    _, started = battle(player, village=rival_id)
+    assert started.status_code == 200, started.data
+    after = rival.save()
+    assert before['map']['items'] == after['map']['items'] and before['resources'] == after['resources']
+    assert player.http.get('/api/html5/village/no-existe').status_code == 404
+
+
+def test_admin_cannot_play(client):
+    boss = Player(client).register('jefa')
+    with database.connection() as conn:
+        conn.execute("UPDATE accounts SET is_admin=1 WHERE username='jefa'")
+    assert client.get('/api/game-save').status_code == 403
+    assert client.get('/api/html5/session').json['admin'] is True
+    assert boss.do('exchange').status_code == 403
+
+
+def test_two_tabs_do_not_lose_updates(player):
+    from concurrent.futures import ThreadPoolExecutor
+    player.edit(rich)
+    cookie = player.http.get_cookie('session').value
+
+    def buy(x):
+        tab = server.app.test_client()
+        tab.set_cookie('session', cookie)
+        return tab.post('/api/html5/command', json={'cmd': 'buy', 'args': {'id': 34, 'x': x, 'y': 59}},
+                        headers={'X-CSRF-Token': player.csrf}).status_code
+    with ThreadPoolExecutor(4) as pool:
+        assert set(pool.map(buy, range(40, 52))) == {200}
+    assert len(rows(player, 34)) == 12

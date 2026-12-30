@@ -22,6 +22,37 @@ GAME_PREFIX = '/dynamic.flash1.dev.socialpoint.es/appsfb/socialempiresdev/srvemp
 GAME_PAGES = ('play', 'ruffle', 'legacy_flash')
 
 
+def persistent_secret_key():
+    """Clave de sesión estable aunque no se configure SECRET_KEY.
+
+    Una clave aleatoria por proceso invalida las sesiones en cada reinicio y
+    hace que cada worker de Gunicorn rechace las cookies de los demás: el
+    registro parece funcionar, pero /play.html devuelve siempre al login.
+    """
+    configured = os.environ.get('SECRET_KEY')
+    if configured:
+        return configured
+    folder = os.path.dirname(os.environ.get('LOCAL_DATABASE_PATH', 'saves/accounts.sqlite3')) or '.'
+    path = os.path.join(folder, '.secret_key')
+    os.makedirs(folder, exist_ok=True)
+    if not os.path.exists(path):
+        # El enlace es atómico: si varios workers arrancan a la vez gana uno.
+        temporary = f'{path}.{os.getpid()}.{secrets.token_hex(4)}'
+        with open(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w') as target:
+            target.write(secrets.token_hex(32))
+        try:
+            os.link(temporary, path)
+        except FileExistsError:
+            pass
+        finally:
+            os.unlink(temporary)
+    with open(path, encoding='ascii') as source:
+        value = source.read().strip()
+    if len(value) < 32:
+        raise RuntimeError(f'{path} está dañado: bórralo y reinicia el servidor.')
+    return value
+
+
 def csrf_token():
     if 'csrf' not in session:
         session['csrf'] = secrets.token_urlsafe(32)
@@ -101,7 +132,7 @@ def setup(app):
         MAX_CONTENT_LENGTH=2 * 1024 * 1024,
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE='Lax',
-        SESSION_COOKIE_SECURE=bool(os.environ.get('RENDER')),
+        SESSION_COOKIE_SECURE=bool(os.environ.get('RENDER') or os.environ.get('SESSION_COOKIE_SECURE')),
         PERMANENT_SESSION_LIFETIME=timedelta(days=7),
     )
     app.context_processor(lambda: {'csrf_token': csrf_token, 'current_account': g.get('current_account')})
@@ -219,9 +250,49 @@ def setup(app):
                                error=error, success=success), status
 
 
+def authenticate(username, password, email='', registering=False):
+    """Crea o comprueba una cuenta. Devuelve (user_id, error, estado HTTP)."""
+    username = username.strip().lower()
+    # Consume the IP budget even for malformed credentials.
+    ip_limit = 20 if registering else 60
+    allowed = rate_allowed('register-ip' if registering else 'login-ip', request.remote_addr or '', ip_limit)
+    if not registering:
+        allowed = rate_allowed('login-account', username[:64], 10) and allowed
+    if not allowed:
+        return None, 'Demasiados intentos. Inténtalo de nuevo en 15 minutos.', 429
+    if registering and normalize_email(email.strip()) is None:
+        return None, 'Introduce un correo electrónico válido.', 400
+    if (registering and not re.fullmatch(r'[a-z0-9_]{3,32}', username)) or not 10 <= len(password) <= 128 or len(username) > 254:
+        return None, 'Usa un usuario de 3 a 32 letras, números o guiones bajos y una contraseña de 10 a 128 caracteres.', 400
+    if registering and username == os.environ.get('ADMIN_USERNAME', 'pedronarvaez').strip().lower():
+        return None, 'Este nombre está reservado para la cuenta administradora.', 409
+    if registering:
+        user_id = str(uuid.uuid4())
+        encoded = generate_password_hash(password, method=PASSWORD_METHOD)
+        if not database.create_account(user_id, username, encoded, normalize_email(email.strip())):
+            return None, 'El usuario o el correo ya están registrados.', 409
+        new_village(user_id=user_id, name=username)
+        return user_id, None, 200
+    identifier = normalize_email(username) if '@' in username else username
+    account = database.account_by_login(identifier or '')
+    valid = check_password_hash(account[1] if account else DUMMY_HASH, password)
+    flags = database.account_by_id(account[0]) if account else None
+    if not account or not valid or flags['disabled']:
+        return None, 'Usuario o contraseña incorrectos.', 401
+    return account[0], None, 200
+
+
+def open_session(user_id):
+    """Start a fresh signed browser session for an authenticated account."""
+    session.clear()
+    session.permanent = True
+    session['USERID'] = user_id
+    session['session_version'] = database.account_by_id(user_id)['session_version']
+    session['GAMEVERSION'] = 'SocialEmpires0926bsec.swf'
+    csrf_token()
+
+
 def account_form(registering=False):
-    error = None
-    status = 200
     if not database.configured():
         return render_template('account.html', registering=registering,
                                error='Configura DATABASE_URL de Neon en Render para habilitar las cuentas.'), 503
@@ -230,50 +301,14 @@ def account_form(registering=False):
     next_url = request.form.get('next', '') if request.method == 'POST' else request.args.get('next', '')
     if not next_url.startswith('/') or next_url.startswith('//'):
         next_url = ''
+    error, status = None, 200
     if request.method == 'POST':
         if not valid_csrf():
             abort(400, description='El formulario expiró. Recarga la página.')
-        username = request.form.get('username', '').strip().lower()
-        password = request.form.get('password', '')
-        email = request.form.get('email', '').strip()
-        # Consume the IP budget even for malformed credentials.
-        ip_limit = 20 if registering else 60
-        allowed = rate_allowed('register-ip' if registering else 'login-ip', request.remote_addr or '', ip_limit)
-        if not registering:
-            allowed = rate_allowed('login-account', username[:64], 10) and allowed
-        if not allowed:
-            return render_template('account.html', registering=registering,
-                                   error='Demasiados intentos. Inténtalo de nuevo en 15 minutos.'), 429
-        if registering and normalize_email(email) is None:
-            error, status = 'Introduce un correo electrónico válido.', 400
-        elif (registering and not re.fullmatch(r'[a-z0-9_]{3,32}', username)) or not 10 <= len(password) <= 128 or len(username) > 254:
-            error = 'Usa un usuario de 3 a 32 letras, números o guiones bajos y una contraseña de 10 a 128 caracteres.'
-            status = 400
-        elif registering and username == os.environ.get('ADMIN_USERNAME', 'pedronarvaez').strip().lower():
-            error, status = 'Este nombre está reservado para la cuenta administradora.', 409
-        elif registering:
-            user_id = str(uuid.uuid4())
-            encoded = generate_password_hash(password, method=PASSWORD_METHOD)
-            if not database.create_account(user_id, username, encoded, normalize_email(email)):
-                error, status = 'El usuario o el correo ya están registrados.', 409
-            else:
-                new_village(user_id=user_id, name=username)
-        else:
-            identifier = normalize_email(username) if '@' in username else username
-            account = database.account_by_login(identifier or '')
-            valid = check_password_hash(account[1] if account else DUMMY_HASH, password)
-            flags = database.account_by_id(account[0]) if account else None
-            if not account or not valid or flags['disabled']:
-                error, status = 'Usuario o contraseña incorrectos.', 401
-            else:
-                user_id = account[0]
+        user_id, error, status = authenticate(request.form.get('username', ''), request.form.get('password', ''),
+                                              request.form.get('email', ''), registering)
         if error is None:
-            session.clear()
-            session.permanent = True
-            session['USERID'] = user_id
-            session['session_version'] = database.account_by_id(user_id)['session_version']
-            session['GAMEVERSION'] = 'SocialEmpires0926bsec.swf'
-            csrf_token()
+            open_session(user_id)
             return redirect(next_url or '/play.html')
     return render_template('account.html', registering=registering, error=error, next_url=next_url), status
 

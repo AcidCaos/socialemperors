@@ -12,7 +12,7 @@
         // Sin plugin real (o con la extensión Ruffle) este modo no puede funcionar:
         // volver a Ruffle salvo que el usuario haya forzado ?mode=flash.
         window.SE_PLAYER_CHOICE = window.SEFlashDetect.choose(window);
-        if (window.SE_PLAYER_CHOICE.mode === 'ruffle') window.location.replace('/play.html');
+        if (window.SE_PLAYER_CHOICE.mode === 'ruffle') window.location.replace('/ruffle.html');
     </script>
 </head>
 <body class="game-page legacy-flash-page">
@@ -64,8 +64,8 @@
     <header class="game-header">
         <img src="/img/logo.png" alt="Social Empires">
         <div class="game-controls"><p><strong>{{ save_info.name }}</strong> · Nivel {{ save_info.level }}</p>
-            <a class="button" href="/play.html?mode=ruffle">Usar Ruffle</a>
-            <a class="button" href="/play.html?mode=auto" title="Detectar automáticamente en cada visita">Modo automático</a>
+            <a class="button" href="/ruffle.html?mode=ruffle">Usar Ruffle</a>
+            <a class="button" href="/ruffle.html?mode=auto" title="Detectar automáticamente en cada visita">Modo automático</a>
             <form method="post" action="/logout" id="flash-logout-form"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button type="submit">Cerrar sesión</button></form>
         </div>
     </header>
@@ -73,9 +73,9 @@
     <p class="legacy-flash-warning"><strong>Modo legado: Flash Player nativo.</strong>
         Flash Player no recibe parches de seguridad desde enero de 2021. Úsalo solo en un navegador aislado
         (contenedor o máquina virtual) que no se use para otra cosa. En navegadores actuales usa
-        <a href="/play.html?mode=ruffle">Ruffle</a>.</p>
+        <a href="/ruffle.html?mode=ruffle">Ruffle</a>.</p>
     <p class="legacy-flash-warning" id="flash-missing" hidden>No se detectó Flash Player en este navegador.
-        <a href="/play.html?mode=ruffle">Jugar con Ruffle</a></p>
+        <a href="/ruffle.html?mode=ruffle">Jugar con Ruffle</a></p>
     <p id="flash-save-status" class="game-savebar" role="status" hidden></p>
     <script src="/static/flash-sync.js?v=1"></script>
     <div id="flash-viewport">

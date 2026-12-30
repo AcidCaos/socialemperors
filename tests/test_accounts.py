@@ -143,7 +143,7 @@ def test_rate_limit_shared_between_clients():
 def test_response_is_private_responsive_and_valid_js():
     c = app.test_client()
     register(c)
-    for route in ['/play.html', '/ruffle.html']:
+    for route in ['/ruffle.html']:
         response = c.get(route)
         html = response.get_data(as_text=True)
         assert response.headers['Cache-Control'] == 'no-store'
@@ -498,7 +498,7 @@ def test_delegated_test_cash_allows_real_purchases_and_restores_original(monkeyp
     for _ in range(2):
         assert admin.post('/admin',data={'csrf':token,'action':'test-enable','user_id':uid}).status_code==302
     assert tester.get('/admin').status_code==403
-    assert b'Modo de pruebas activo' in tester.get('/play.html').data
+    assert b'Modo de pruebas activo' in tester.get('/ruffle.html').data
     assert tester.post('/test-cash/refill',data={}).status_code==400
     with tester.session_transaction() as s: tester_token=s['csrf']
     assert tester.post('/test-cash/refill',data={'csrf':tester_token}).status_code==302
@@ -519,7 +519,7 @@ def test_delegated_test_cash_allows_real_purchases_and_restores_original(monkeyp
     assert admin.post('/admin',data={'csrf':token,'action':'test-disable','user_id':uid}).status_code==302
     assert read_save(uid)['playerInfo']['cash']==77
     assert tester.post('/test-cash/refill',data={'csrf':tester_token}).status_code==403
-    assert b'id="test-mode-banner" hidden' in tester.get('/play.html').data
+    assert b'id="test-mode-banner" hidden' in tester.get('/ruffle.html').data
 
 
 def test_owner_can_delegate_admin_but_other_admins_cannot_escalate(monkeypatch):
@@ -600,7 +600,7 @@ def test_admin_filters_metrics_and_diagnostics_do_not_expose_credentials(monkeyp
     assert admin.get('/static/admin.css').status_code==200
     r=admin.get('/admin?filter=active&q=filter_player')
     assert b'filter_player' in r.data
-    html=c.get('/play.html').get_data(as_text=True)
+    html=c.get('/ruffle.html').get_data(as_text=True)
     assert 'allowScriptAccess: true' in html and 'forceSyncError: "0"' in html
     assert '/static/game-sync.js' in html
 
@@ -665,7 +665,7 @@ def test_spanish_tutorial_and_settings_loader_are_served():
     assert strings[7]=='Selecciona al aldeano'
     r=c.post(GAME_PREFIX+'get_game_config.php',data={'USERID':uid,'user_key':'x','language':'en'},headers={'Origin':'http://localhost'})
     assert {x['id']:x['text'] for x in r.json['localization_strings']}[7]=='Select the villager'
-    html=c.get('/play.html').get_data(as_text=True)
+    html=c.get('/ruffle.html').get_data(as_text=True)
     assert 'SELoaderSettings.swf' in html and 'forceScale: true' in html
     assert re.search(r'/static/vendor/ruffle/0\.8\.0/(?:build/[a-f0-9]{20}/)?ruffle\.js', html)
     assert 'unpkg.com' not in html

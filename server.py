@@ -8,7 +8,6 @@ import time
 import urllib.request
 import urllib.error
 import urllib.parse
-import secrets
 import shutil
 import re
 import database
@@ -64,10 +63,10 @@ mimetypes.add_type('application/x-shockwave-flash', '.swf')
 app = Flask(__name__, template_folder=TEMPLATES_DIR, static_folder=None)
 if os.environ.get("RENDER") and not os.environ.get("SECRET_KEY"):
     raise RuntimeError("SECRET_KEY must be set in Render")
-app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 from werkzeug.middleware.proxy_fix import ProxyFix
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
-from accounts import setup, account_form
+from accounts import setup, account_form, persistent_secret_key
+app.secret_key = persistent_secret_key()
 setup(app)
 from administration import setup as setup_administration
 setup_administration(app)
@@ -136,20 +135,10 @@ def game_movie(version, user_id=None):
 
 @app.route("/play.html")
 def play():
-
-    if 'USERID' not in session:
-        return redirect("/")
-    if 'GAMEVERSION' not in session:
-        return redirect("/")
-
-    if session['USERID'] not in all_saves_userid():
-        return redirect("/")
-    
-    USERID = session['USERID']
-    GAMEVERSION = game_movie(session['GAMEVERSION'], USERID)
-    print("[PLAY] USERID:", USERID)
-    print("[PLAY] GAMEVERSION:", GAMEVERSION)
-    return render_template("ruffle.html", save_info=save_info(USERID), serverTime=timestamp_now(), friendsInfo=fb_friends_str(USERID), preferences=preferences_for(USERID), version=version_name, GAMEVERSION=GAMEVERSION, SERVERIP=host)
+    """Cliente HTML5: ni Flash Player ni Ruffle."""
+    if session.get('USERID') not in all_saves_userid():
+        return redirect("/html5")
+    return html5_page()
 
 @app.route("/ruffle.html")
 def ruffle():
@@ -246,6 +235,12 @@ def root_fonts_loader(path):
 @app.get('/swf/<path:path>')
 def root_swf_loader(path):
     return game_asset(f'swf/{path}')
+
+
+@app.get('/assets/<path:path>')
+def html5_assets(path):
+    """Recursos del cliente HTML5: siempre locales, nunca se piden a terceros."""
+    return cached_file(ASSETS_DIR, path)
 
 
 @app.get('/images_new/<path:path>')
@@ -636,6 +631,8 @@ def _log_bad_responses(resp):
 
 from social_api import social_bp
 app.register_blueprint(social_bp)
+from html5_api import html5_bp, html5_page
+app.register_blueprint(html5_bp)
 
 
 @app.after_request
