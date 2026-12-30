@@ -28,8 +28,11 @@ def asset_revision(directory, files):
     digest = hashlib.sha256()
     for path in sorted(files):
         digest.update(path.relative_to(directory).as_posix().encode('utf-8') + b'\0')
+        content = hashlib.sha256()   # hashlib.file_digest exige Python 3.11; Ubuntu 22.04 trae 3.10
         with path.open('rb') as source:
-            digest.update(hashlib.file_digest(source, 'sha256').digest())
+            while block := source.read(1 << 20):
+                content.update(block)
+        digest.update(content.digest())
     return digest.hexdigest()[:20]
 
 
@@ -43,6 +46,7 @@ def prepare_assets():
     owner = {directory: name for name, directory in runtimes.items()}
     shell_files = list((ROOT / 'static').glob('*.js')) + list((ROOT / 'static').glob('*.css'))
     shell_files += list((ROOT / 'templates' / 'css').glob('*.css'))
+    shell_files += list((ROOT / 'static' / 'js').glob('*.js')) + list((ROOT / 'static' / 'css').glob('*.css'))
     for source in runtime_sources + shell_files:
         raw = source.read_bytes()
         variants = {'.gz': gzip.compress(raw, compresslevel=6, mtime=0),

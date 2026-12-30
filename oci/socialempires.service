@@ -1,0 +1,22 @@
+# Social Empires (Flask + Gunicorn) en Oracle Cloud. Lo instala oci/deploy.sh si no hay otro servicio.
+[Unit]
+Description=Social Empires (Flask, cliente HTML5)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/home/ubuntu/socialempires
+# SECRET_KEY, DATABASE_URL, ADMIN_USERNAME... (opcional). Sin SECRET_KEY se crea saves/.secret_key.
+EnvironmentFile=-/home/ubuntu/socialempires/.env
+Environment=SESSION_COOKIE_SECURE=1 PYTHONUNBUFFERED=1
+ExecStartPre=/home/ubuntu/socialempires/.venv/bin/python init_storage.py
+ExecStart=/home/ubuntu/socialempires/.venv/bin/gunicorn server:app --bind 127.0.0.1:5050 --workers 1 --threads 48 --timeout 120
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
