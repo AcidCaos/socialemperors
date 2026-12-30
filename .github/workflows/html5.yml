@@ -1,0 +1,84 @@
+name: Cliente HTML5
+
+on:
+  pull_request:
+  push:
+    branches-ignore: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: html5-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: Unitarias e integración
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - run: pip install -r requirements-dev.txt
+      - run: node --test tests/js/*.test.mjs
+      - run: python -m pytest -q tests/test_html5.py
+
+  browsers:
+    name: ${{ matrix.browser }} · ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, browser: chrome}
+          - {os: ubuntu-latest, browser: msedge}
+          - {os: ubuntu-latest, browser: firefox, install: firefox}
+          - {os: macos-latest, browser: webkit, install: webkit}
+          - {os: macos-latest, browser: safari}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - run: pip install -r requirements.txt
+      - run: python tools/prepare_web_assets.py
+      - name: Navegador
+        env:
+          INSTALL: ${{ matrix.install }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/node" && cd "$RUNNER_TEMP/node" && npm init -y >/dev/null && npm install --silent playwright@1.63.0
+          echo "NODE_PATH=$RUNNER_TEMP/node/node_modules" >> "$GITHUB_ENV"
+          if [ -n "$INSTALL" ]; then npx playwright install --with-deps "$INSTALL"; fi
+      - name: Servidor de pruebas (Gunicorn, SQLite)
+        env:
+          SECRET_KEY: solo-ci
+          LOCAL_DATABASE_PATH: ${{ runner.temp }}/juego.sqlite3
+          OBJC_DISABLE_INITIALIZE_FORK_SAFETY: 'YES'
+        run: |
+          python init_storage.py
+          nohup gunicorn server:app --bind 127.0.0.1:5050 --workers 2 --threads 8 > server.log 2>&1 &
+          for i in $(seq 60); do curl -fs -o /dev/null http://127.0.0.1:5050/api/html5/session && exit 0; sleep 1; done
+          cat server.log; exit 1
+      # Estas máquinas no tienen tarjeta gráfica: el mínimo de FPS solo detecta bloqueos.
+      - name: Playwright
+        if: matrix.browser != 'safari'
+        run: node tests/e2e/html5.js http://127.0.0.1:5050 --browser ${{ matrix.browser }} --shots shots --serial --fps 20
+      - name: Safari real
+        if: matrix.browser == 'safari'
+        run: |
+          sudo safaridriver --enable
+          pip install selenium
+          python tests/e2e/safari.py http://127.0.0.1:5050 --shots shots --fps 20
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: html5-${{ matrix.browser }}
+          path: |
+            shots
+            server.log
