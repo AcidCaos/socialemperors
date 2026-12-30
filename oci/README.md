@@ -1,6 +1,26 @@
-# Desplegar en Oracle Cloud (Flask + Gunicorn + Nginx)
+# Desplegar en Oracle Cloud
 
-Para el servidor en `/home/ubuntu/socialempires`. Ejecuta todo como `ubuntu`, sin `sudo`.
+Ejecuta todo como `ubuntu`, sin `sudo`, en `/home/ubuntu/socialempires`.
+
+Visto desde fuera el 30-12-2026, `socialempires.duckdns.org` funciona así:
+
+| Ruta | La atiende |
+|---|---|
+| `/play.html`, `/html5*` | Caddy, con archivos fijos de la edición v2 |
+| `/api/*`, `/ws/*` | Caddy → FastAPI (v2) |
+| Todo lo demás | Caddy → Nginx → Flask |
+
+Por eso hacen falta dos cosas: actualizar Flask **y** decirle a Caddy que le mande las rutas del juego. Las cuentas de la v2 son de otra base de datos; en el juego nuevo valen las cuentas de Flask.
+
+## 0. Ver cómo está montado
+
+No cambia nada:
+
+```bash
+cd /home/ubuntu/socialempires && git fetch origin claude/awesome-archimedes-y5nefp && git show FETCH_HEAD:oci/diagnose.sh | bash
+```
+
+Si Flask corre como servicio de systemd, sigue el paso 1. Si corre en un contenedor, ve a «Docker».
 
 ## 1. Primera vez
 
@@ -30,19 +50,37 @@ Necesita unos 700 MB libres. Si tu servicio usa otro puerto, añade `PORT=8001` 
 
 **Si usas PostgreSQL** (`DATABASE_URL`), el script no copia esa base: haz antes un `pg_dump`.
 
-## 2. Nginx
+### Docker
 
-Todo debe ir a Flask. Busca reglas antiguas:
-
-```bash
-sudo nginx -T 2>/dev/null | grep -nE 'server_name|location|proxy_pass|alias|root'
-```
-
-Si `/html5`, `/api/` o `/assets/` van a otro puerto (por ejemplo `:8000`) o a una carpeta, borra esos bloques y deja los `location` de [`nginx-socialempires.conf`](nginx-socialempires.conf). No uses `nginx/socialempires.conf` de la raíz: es para la edición FastAPI.
+`deploy.sh` no toca contenedores: si detecta el juego en uno, se detiene. Haz una copia de la base de datos, cambia a la rama y reconstruye el servicio de Flask con tu propio archivo compose (`SERVICIO` es su nombre):
 
 ```bash
-sudo nginx -t && sudo systemctl reload nginx
+git stash push --include-untracked && git switch claude/awesome-archimedes-y5nefp
 ```
+
+```bash
+sudo docker compose up -d --build SERVICIO
+```
+
+Define `SECRET_KEY` en `.env` y comprueba que la base de datos está en un volumen o en PostgreSQL. Si no, se borra al recrear el contenedor.
+
+## 2. Caddy
+
+Guarda una copia, aplica los dos cambios de [`Caddyfile.socialempires`](Caddyfile.socialempires) y recarga:
+
+```bash
+sudo cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.bak
+```
+
+```bash
+sudo nano /etc/caddy/Caddyfile
+```
+
+```bash
+sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
+```
+
+Si Caddy está en Docker, edita el archivo que monta su contenedor y reinícialo. En un servidor sin Caddy, con Nginx delante, usa [`nginx-socialempires.conf`](nginx-socialempires.conf).
 
 ## 3. Comprobar
 
@@ -69,4 +107,5 @@ sudo journalctl -u socialempires -n 80 --no-pager
 ```
 
 - **«Tu sesión terminó» tras cada reinicio:** el usuario del servicio debe poder escribir en `saves/`, o define `SECRET_KEY` en `.env`.
-- **403 al registrarse:** Nginx no envía `Host`; falta `proxy_set_header Host $http_host;`.
+- **403 al registrarse:** el proxy cambia la cabecera `Host`. En Nginx: `proxy_set_header Host $http_host;`.
+- **Sigue saliendo el cliente antiguo:** Caddy aún no manda `/html5` a Flask; repite el paso 2.

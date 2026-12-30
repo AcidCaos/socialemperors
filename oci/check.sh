@@ -10,7 +10,7 @@ check() {   # ruta, código esperado, tipo esperado
     if [[ "$got" =~ ^$2\ $3 ]]; then echo "  ok    $1"; else echo "  FALLO $1 -> $got (se esperaba $2 $3)"; failed=1; fi
 }
 check /html5 200 text/html
-check /play.html 302 text/html
+check /play.html 302 text/html   # en la v2 antigua respondía 200
 check /api/html5/session 200 application/json
 check /api/html5/catalog 200 application/json
 check /assets/images_new/CESPED.jpg 200 image/jpeg

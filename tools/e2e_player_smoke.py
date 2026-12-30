@@ -1,6 +1,6 @@
 """Prueba de humo E2E: registra una cuenta y comprueba que el juego arranca.
 
-Modo Ruffle (por defecto): abre /play.html en Chromium/Firefox/WebKit vía
+Modo Ruffle (por defecto): abre /ruffle.html en Chromium/Firefox/WebKit vía
 Playwright, espera a que Ruffle cargue el SWF y a que el juego pida
 get_player_info.php con éxito, y guarda una captura.
 
@@ -48,8 +48,8 @@ def run(base, browser_name, screenshot, timeout, executable=None):
         page.fill('#password', 'e2e-pass-' + secrets.token_hex(6))
         page.click('#se-login-form [type=submit]')
         page.wait_for_load_state('networkidle')
-        if '/play.html' not in page.url and '/ruffle.html' not in page.url:
-            page.goto(base + '/play.html')
+        if '/ruffle.html' not in page.url:
+            page.goto(base + '/ruffle.html')
 
         page.wait_for_selector('ruffle-player', state='attached', timeout=timeout)
         deadline = time.time() + timeout / 1000

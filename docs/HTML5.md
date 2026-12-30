@@ -10,6 +10,7 @@
 |---|---|---|
 | 404 en `/assets/images_new/CESPED.jpg` y `/assets/buildingthumbs/arbol1.jpg` | No existía ninguna ruta `/assets/`; los archivos sí estaban en disco | Ruta `GET /assets/<ruta>` en `server.py` |
 | Se pide iniciar sesión una y otra vez | `app.secret_key` se generaba al azar en cada proceso: al reiniciar, o con varios workers, la sesión dejaba de valer | Clave persistente (`SECRET_KEY` o `saves/.secret_key`) |
+| `/html5` muestra otro login | En el servidor, Caddy manda `/html5*` a la edición v2 y `/api/*` a FastAPI, no a Flask | Rutas en `oci/Caddyfile.socialempires` |
 | `canvas is not defined`, carga infinita | Cliente parcial que nunca se subió a GitHub | Cliente nuevo completo |
 | `/play.html` dependía de Ruffle | Cargaba el SWF original | Ahora sirve el cliente HTML5; el antiguo queda en `/ruffle.html`, sin enlaces |
 

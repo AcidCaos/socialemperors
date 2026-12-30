@@ -64,6 +64,10 @@ Averigua cuál es con:  sudo ss -ltnp 'sport = :$PORT'
 Si es Gunicorn lanzado a mano, páralo y repite; si es otro servicio, usa SERVICE=nombre.service."
 fi
 
+if [[ -z "$SERVICE" ]] && pgrep -f 'gunicorn.*server:app' >/dev/null; then
+    die "El juego ya se ejecuta, pero no como servicio de $APP_DIR (¿Docker?). No toco nada.
+Mira cómo con:  bash oci/diagnose.sh   y sigue el apartado Docker de oci/README.md"
+fi
 if [[ -z "$SERVICE" && -e /etc/systemd/system/socialempires.service ]]; then
     die "Ya existe socialempires.service para otra carpeta; revísalo o usa SERVICE=nombre.service."
 fi

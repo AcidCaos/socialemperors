@@ -417,3 +417,10 @@ def test_two_tabs_do_not_lose_updates(player):
     with ThreadPoolExecutor(4) as pool:
         assert set(pool.map(buy, range(40, 52))) == {200}
     assert len(rows(player, 34)) == 12
+
+
+def test_old_v2_service_worker_is_retired():
+    from server import app
+    response = app.test_client().get("/html5/sw.js")
+    assert response.status_code == 200 and response.mimetype == 'text/javascript'
+    assert 'unregister' in response.get_data(as_text=True)

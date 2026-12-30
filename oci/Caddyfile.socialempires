@@ -1,0 +1,18 @@
+# Rutas del juego que Caddy debe mandar a Flask. Son DOS cambios en tu Caddyfile.
+
+# 1) En el bloque de opciones globales, al principio del archivo. Si ya existe un
+#    bloque "{ ... }" sin dominio, añade solo la línea "order". Hace que estas
+#    rutas ganen a los "handle /html5*" y "handle /api/*" que ya tienes.
+{
+	order route before handle
+}
+
+# 2) Dentro de tu bloque "socialempires.duckdns.org { ... }", sin borrar nada.
+#    Cambia FLASK por el destino del reverse_proxy que hoy atiende "/".
+#    La edición v2 (FastAPI) conserva el resto de /api/* y /html5/index.html.
+socialempires.duckdns.org {
+	@juego path /play.html /html5 /html5/ /html5/sw.js /html5-client/* /api/html5/* /api/game-save /api/game-save/* /api/game-state /api/preferences /api/pvp/* /api/social /ws/social
+	route @juego {
+		reverse_proxy FLASK
+	}
+}

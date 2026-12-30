@@ -122,6 +122,22 @@ def page():
     return html5_page()
 
 
+@html5_bp.get('/html5/sw.js')
+def retire_old_worker():
+    """La edición v2 dejó en los navegadores un service worker que sirve /html5/ desde su
+    caché. Este lo sustituye, borra esa caché y recarga; si no, verían el cliente viejo."""
+    code = """self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', event => event.waitUntil((async () => {
+  await caches.delete('socialempires-html5-v1');
+  await self.registration.unregister();
+  for (const client of await self.clients.matchAll({ type: 'window', includeUncontrolled: true })) {
+    if (new URL(client.url).pathname === '/html5/') await client.navigate(client.url).catch(() => {});
+  }
+})()));
+"""
+    return Response(code, mimetype='text/javascript', headers={'Cache-Control': 'no-cache'})
+
+
 @html5_bp.get('/html5-client/<revision>/<path:path>')
 def client_script(revision, path):
     """Módulos con la revisión en la ruta: los import relativos la heredan."""
