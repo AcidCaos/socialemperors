@@ -12,6 +12,7 @@ import sys
 import time
 
 from selenium import webdriver
+from selenium.common.exceptions import WebDriverException
 from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
@@ -44,7 +45,12 @@ def until(code, *args, timeout=30):
 
 def click(selector):
     until('document.querySelector(arguments[0])?.offsetParent', selector)
-    driver.find_element(By.CSS_SELECTOR, selector).click()
+    # safaridriver se niega a pulsar algo que todavía se está moviendo.
+    until("document.getAnimations().every(one => one.playState !== 'running' || one.effect.getTiming().iterations === Infinity)")
+    try:
+        driver.find_element(By.CSS_SELECTOR, selector).click()
+    except WebDriverException as error:
+        raise RuntimeError(f'no se pudo pulsar {selector}: {error}') from error
 
 
 def click_map(item):
