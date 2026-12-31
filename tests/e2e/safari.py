@@ -145,12 +145,19 @@ try:
     click('#open-settings')
     click('#open-report')
     js("document.getElementById('report-text').value = 'Prueba automática en Safari.'")
+    js('''window.notes = []; new MutationObserver(changes => changes.forEach(change => change.addedNodes.forEach(node => notes.push(node.textContent)))).observe(document.getElementById('toasts'), { childList: true });
+        document.addEventListener('click', event => notes.push(`clic en ${event.target.closest('[id]')?.id}`), true);''')
     click('#attach-capture')
     try:
         until("document.querySelectorAll('.shots figure').length === 1")
         click('#dialog-body button[type=submit]')
         until("document.getElementById('toasts').textContent.includes('recibido tu reporte')")
     except WebDriverException:
+        print(js('return window.notes'))
+        print(driver.execute_async_script('''const done = arguments[0]; const { canvas } = window.socialEmpires.engine; const found = [canvas.width, canvas.height];
+            const copy = document.createElement('canvas'); copy.width = 200; copy.height = 100; copy.getContext('2d').drawImage(canvas, 0, 0, 200, 100);
+            setTimeout(() => done([...found, 'sin respuesta']), 8000);
+            copy.toBlob(small => { found.push(small?.size ?? null); canvas.toBlob(blob => done([...found, blob?.size ?? null, blob?.type]), 'image/jpeg', 0.86); }, 'image/jpeg', 0.86);'''))
         print(js("return [document.getElementById('dialog-body')?.innerText, document.getElementById('toasts').textContent, document.querySelectorAll('.shots figure').length]"))
         shot('safari-reporte')
         raise
