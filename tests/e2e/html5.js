@@ -224,10 +224,19 @@ const flows = {
     const after = await t.resources();
     check(['coins', 'stone', 'food', 'cash'].every(key => before[key] <= after[key]) && await page.locator('#empire-name').textContent() === 'Villa Ñandú', 'recursos y nombre persisten');
 
+    let freed;
+    const held = new Promise(resolve => { freed = resolve; });
+    let taken;
+    const seen = new Promise(resolve => { taken = resolve; });
+    await page.route('**/api/html5/purchases', async route => { const response = await route.fetch(); taken(); await held; await route.fulfill({ response }); }, { times: 1 });
+    await t.state(() => { fetch('/api/html5/purchases').catch(() => {}); });
+    await seen;
     await page.locator('#open-settings').click();
     await page.locator('#logout').click();
     await page.locator('#confirm').click();
     await page.locator('#auth-form').waitFor();
+    freed(); // Una respuesta que llega tarde no debe reabrir la sesión.
+    await page.waitForTimeout(200);
     await page.goto(`${base}/html5`);
     await page.fill('#username', t.user);
     await page.fill('#password', PASSWORD);
@@ -546,8 +555,8 @@ const flows = {
       data.items.add(new File([blob], 'captura.webp', { type: 'image/webp' }));
       document.getElementById('report-text').dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }));
     });
-    // Firefox y Safari no dejan simular el portapapeles; allí quedan las dos anteriores.
-    if (browserName !== 'firefox' && browserName !== 'webkit') await page.locator('.shots figure').nth(2).waitFor();
+    // Firefox no deja simular el portapapeles; allí quedan las dos anteriores.
+    if (browserName !== 'firefox') await page.locator('.shots figure').nth(2).waitFor();
     const images = await page.locator('.shots figure').count();
     let sent = 0;
     const answers = [];

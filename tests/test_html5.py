@@ -750,3 +750,13 @@ def test_pages_build(tmp_path, monkeypatch):
     for link in links:
         if '/assets/' not in link:
             assert (tmp_path / 'web' / Path(link).relative_to('/imperio')).is_file(), link
+
+
+def test_late_answers_do_not_reopen_a_closed_session(player, monkeypatch):
+    first = player.http.get('/api/html5/purchases')
+    assert first.status_code == 200 and 'Set-Cookie' not in first.headers
+    # La sesión se alarga sola cuando lleva más de un día sin renovarse.
+    with monkeypatch.context() as patch:
+        patch.setattr('pages_access.RENEW_AFTER', -1)
+        assert 'Set-Cookie' in player.http.get('/api/html5/purchases').headers
+    assert 'Set-Cookie' not in player.http.get('/api/html5/purchases').headers

@@ -461,6 +461,7 @@ export const WORDS = {
   '{} horas': '{0} hours',
   '1 día': '1 day',
   'Usar': 'Use',
+  'Cerrando la sesión…': 'Logging out…',
   'Viajando al futuro': 'Travelling to the future',
   'Has viajado al futuro: {}.': 'You travelled to the future: {0}.',
   'Elige el paisaje de tu imperio. Los que desbloquees son tuyos para siempre.': 'Choose the landscape of your empire. The ones you unlock are yours forever.',

@@ -146,9 +146,14 @@ try:
     click('#open-report')
     js("document.getElementById('report-text').value = 'Prueba automática en Safari.'")
     click('#attach-capture')
-    WebDriverWait(driver, 10).until(lambda _: js("return document.querySelectorAll('.shots figure').length") == 1)
-    js("document.querySelector('#dialog-body form').requestSubmit()")
-    WebDriverWait(driver, 10).until(lambda _: js("return document.body.textContent.includes('recibido tu reporte')"))
+    try:
+        until("document.querySelectorAll('.shots figure').length === 1")
+        click('#dialog-body button[type=submit]')
+        until("document.getElementById('toasts').textContent.includes('recibido tu reporte')")
+    except WebDriverException:
+        print(js("return [document.getElementById('dialog-body')?.innerText, document.getElementById('toasts').textContent, document.querySelectorAll('.shots figure').length]"))
+        shot('safari-reporte')
+        raise
     check(js("return document.body.textContent.includes('¡Gracias! Hemos recibido')"), 'el reporte se envía con la captura del juego')
     click('#open-theme')
     js("document.querySelector('[name=theme][value=dark]').click()")

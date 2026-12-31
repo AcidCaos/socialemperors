@@ -5,12 +5,14 @@ permitidos la sesión firmada de Flask viaja en la cabecera X-Session en lugar d
 La firma, la caducidad, el CSRF y el cierre de sesiones antiguas son los mismos.
 """
 import os
+import time
 
 from flask import g, request
 from flask.sessions import SecureCookieSessionInterface
 from itsdangerous import BadSignature
 
 DEFAULT_ORIGIN = 'https://pnarvaez-code.github.io'
+RENEW_AFTER = 86400
 API_PATHS = ('/api/html5/', '/api/game-save', '/api/preferences', '/api/social')
 
 
@@ -25,6 +27,13 @@ def remote_client(req=None):
 
 
 class HeaderSession(SecureCookieSessionInterface):
+    def should_set_cookie(self, app, session):
+        # Flask reenvía la sesión en cada respuesta: una que llegara después de pulsar «Salir»
+        # volvía a abrirla. Basta con alargarla una vez al día.
+        if 'USERID' in session and time.time() - session.get('renewed', 0) > RENEW_AFTER:
+            session['renewed'] = int(time.time())
+        return session.modified
+
     def open_session(self, app, req):
         if not remote_client(req):
             return super().open_session(app, req)

@@ -1,5 +1,5 @@
 // Menú: sonido, juego, cuenta, ayuda y comunidad. Cada apartado con flecha abre su página.
-import { app, go } from '../core/app.js';
+import { app, go, veil } from '../core/app.js';
 import { sound } from '../core/audio.js';
 import { number } from '../core/format.js';
 import { language } from '../core/i18n.js';
@@ -136,9 +136,13 @@ function leave() {
   confirm('Salir', 'Tu imperio queda guardado. Para volver necesitarás tu usuario y tu contraseña.', 'Salir', async () => {
     try {
       if (app.scene?.name === 'home') await app.home.flushMoves();
+      veil('Cerrando la sesión…', 0.05); // Con el velo echado ya no sale ningún aviso periódico.
       api.setSession(await api.logout());
       await go('auth');
-    } catch (error) { toast(error.message, 'error'); }
+    } catch (error) {
+      document.body.dataset.view = 'game';
+      toast(error.message, 'error');
+    }
   }, { danger: true });
 }
 
