@@ -546,8 +546,12 @@ const flows = {
     await page.locator('#open-report').click();
     await page.fill('#report-text', 'Prueba automática del formulario.');
     await page.setInputFiles('#attach-files', path.join(__dirname, '../../assets/images_new/CESPED.jpg'));
+    // Como el Safari que devuelve vacío al crear un JPEG.
+    await t.state(() => { const { toBlob } = HTMLCanvasElement.prototype; const { toDataURL } = HTMLCanvasElement.prototype; window.repair = () => Object.assign(HTMLCanvasElement.prototype, { toBlob, toDataURL });
+      HTMLCanvasElement.prototype.toBlob = function (done, type, ...rest) { if (type === 'image/png') toBlob.call(this, done, type, ...rest); else done(null); }; HTMLCanvasElement.prototype.toDataURL = () => 'data:,'; });
     await page.locator('#attach-capture').click();
     await page.locator('.shots figure').nth(1).waitFor();
+    await t.state(() => window.repair());
     // Pegar una captura con Ctrl+V.
     await t.state(async () => {
       const blob = await (await fetch('/assets/html5/ui/time0.webp')).blob();

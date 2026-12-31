@@ -6,7 +6,17 @@ const MAX = 3;
 const LIMIT = 850000;
 const LONGEST = 1600;
 const TYPES = ['image/png', 'image/jpeg', 'image/webp'];
-const blobOf = (canvas, type, quality) => new Promise(resolve => { canvas.toBlob(resolve, type, quality); });
+
+// Algún Safari no sabe crear JPEG y responde vacío: entonces se intenta por otra vía y, si no, en PNG.
+async function encode(canvas) {
+  for (const type of ['image/jpeg', 'image/png']) {
+    const blob = await new Promise(resolve => { canvas.toBlob(resolve, type, 0.86); });
+    if (blob?.size) return blob;
+    const [head, data] = canvas.toDataURL(type, 0.86).split(',');
+    if (data) return new Blob([Uint8Array.from(atob(data), letter => letter.charCodeAt(0))], { type: head.slice(5).split(';')[0] });
+  }
+  throw new Error('Tu navegador no ha podido preparar la imagen.');
+}
 
 async function shrink(source, width, height) {
   for (let longest = LONGEST; longest >= 500; longest *= 0.75) {
@@ -18,21 +28,19 @@ async function shrink(source, width, height) {
     g.fillStyle = '#fff';
     g.fillRect(0, 0, canvas.width, canvas.height);
     g.drawImage(source, 0, 0, canvas.width, canvas.height);
-    const blob = await blobOf(canvas, 'image/jpeg', 0.86);
-    if (blob && blob.size <= LIMIT) return blob;
+    const blob = await encode(canvas);
+    if (blob.size <= LIMIT) return blob;
   }
   throw new Error('La imagen pesa demasiado.');
 }
 
 async function read(file) {
   const url = URL.createObjectURL(file);
+  const image = new Image(); // Respeta el giro de las fotos del móvil en todos los navegadores.
+  image.src = url;
   try {
-    const image = new Image(); // Respeta el giro de las fotos del móvil en todos los navegadores.
-    image.src = url;
-    await image.decode();
+    await image.decode().catch(() => { throw new Error('Ese archivo no es una imagen JPG, PNG o WebP.'); });
     return await shrink(image, image.naturalWidth, image.naturalHeight);
-  } catch (error) {
-    throw new Error(error.message === 'La imagen pesa demasiado.' ? error.message : 'Ese archivo no es una imagen JPG, PNG o WebP.');
   } finally { URL.revokeObjectURL(url); }
 }
 
