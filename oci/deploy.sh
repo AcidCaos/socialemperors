@@ -11,7 +11,6 @@ set -Eeuo pipefail
 
 main() {
 APP_DIR="${APP_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
-PORT="${PORT:-5050}"
 BACKUP_DIR="${BACKUP_DIR:-$HOME/socialempires-backups}"
 cd "$APP_DIR"
 say() { printf '\n==> %s\n' "$*"; }
@@ -25,6 +24,17 @@ if [[ -z "${SERVICE:-}" ]]; then
     SERVICE=$(grep -lsE "^(WorkingDirectory|ExecStart)=.*$APP_DIR(/|\$| )" /etc/systemd/system/*.service 2>/dev/null \
         | xargs -r grep -LsE 'uvicorn|backup|duckdns' | head -1 | xargs -r basename || true)
 fi
+
+# El puerto es el que abre ese servicio: otro programa puede estar usando el 5050.
+if [[ -z "${PORT:-}" && -n "$SERVICE" ]]; then
+    group=$(systemctl show -p ControlGroup --value "$SERVICE")
+    pids=$(cat "/sys/fs/cgroup$group/cgroup.procs" 2>/dev/null | paste -sd'|' || true)
+    [[ -n "$group" && -n "$pids" ]] || die "$SERVICE no está en marcha; arráncalo o indica el puerto con PORT=…"
+    PORT=$(sudo ss -ltnpH | grep -E "pid=($pids)," | awk '{print $4}' | sed 's/.*://' | sort -un | head -1 || true)
+    [[ -n "$PORT" ]] || die "$SERVICE no abre ningún puerto TCP; indica cuál responde al juego con PORT=…"
+    say "$SERVICE atiende el puerto $PORT"
+fi
+PORT="${PORT:-5050}"
 
 restart() {
     if [[ -n "$SERVICE" ]]; then

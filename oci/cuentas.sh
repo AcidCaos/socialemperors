@@ -7,12 +7,11 @@
 # Usa el mismo Python y la misma base de datos que el servicio en marcha.
 set -Eeuo pipefail
 APP_DIR="${APP_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
-PORT="${PORT:-5050}"
 cd "$APP_DIR"
-pid=$(sudo ss -ltnpH "sport = :$PORT" | grep -oE 'pid=[0-9]+' | head -1 | cut -d= -f2 || true)
-[[ -n "$pid" ]] || { echo "No hay ningún servidor escuchando en el puerto $PORT; prueba con PORT=…" >&2; exit 1; }
-folder=$(sudo readlink "/proc/$pid/cwd")
-[[ "$folder" == "$(readlink -f "$APP_DIR")" ]] || { echo "El servidor del puerto $PORT se ejecuta en $folder, no en $APP_DIR. No toco nada." >&2; exit 1; }
+SERVICE="${SERVICE:-$(grep -lsE "^(WorkingDirectory|ExecStart)=.*$APP_DIR(/|\$| )" /etc/systemd/system/*.service 2>/dev/null \
+    | xargs -r grep -LsE 'uvicorn|backup|duckdns' | head -1 | xargs -r basename || true)}"
+pid=$([[ -z "$SERVICE" ]] || systemctl show -p MainPID --value "$SERVICE")
+[[ "${pid:-0}" != 0 ]] || { echo "No encuentro en marcha el servicio de $APP_DIR; indica SERVICE=nombre.service" >&2; exit 1; }
 python=$(sudo cat "/proc/$pid/cmdline" | tr '\0' '\n' | head -1)
 [[ -x "$python" ]] || python=.venv/bin/python
 unset DATABASE_URL LOCAL_DATABASE_PATH
