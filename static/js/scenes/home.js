@@ -7,13 +7,15 @@ import { BIG, toWorld, World } from '../engine/world.js';
 import { isSoldier, isWorker, Simulation } from '../game/combat.js';
 import * as eco from '../game/economy.js';
 import * as api from '../net/api.js';
+import { asset } from '../net/site.js';
 import { stopAllies, watchAllies } from '../ui/allies.js';
 import { $, closeDialog, closeSheet, confirm, flyTo, h, openDialog, price, sheetOpen, toast } from '../ui/dom.js';
 import { drawMinimap, resetHud, updateHud, updateObjective } from '../ui/hud.js';
+import { menuOf } from '../ui/machines.js';
 import { refreshPanel, renderPanel } from '../ui/panel.js';
 import { Shop } from '../ui/shop.js';
 import { advance, hideTutorial, offerTutorial, placeTutorial } from '../ui/tutorial.js';
-import { anchorOf, columnsOf, defaultZoom, effects, keepOf, middle, mySelection, orderAttack, orderMove, ping, problem } from './common.js';
+import { anchorOf, chooseNear, chooseUnit, columnsOf, defaultZoom, effects, forgetTouch, keepOf, middle, mySelection, orderAttack, orderMove, ping, problem } from './common.js';
 
 // Errores que indican que el mapa local ya no coincide con el del servidor.
 const RESYNC = new Set(['not_found', 'occupied', 'offline', 'http_500']);
@@ -85,7 +87,7 @@ export const home = {
 
   applyState(data) {
     if (data.timestamp) eco.syncClock(data.timestamp);
-    Object.assign(eco.state, { resources: data.resources, market: data.market, expansionPrice: data.expansionPrice });
+    Object.assign(eco.state, { resources: data.resources, market: data.market, expansionPrice: data.expansionPrice, hourglasses: data.hourglasses, skin: data.skin, skins: data.skins });
     app.shop.stored = data.stored;
     this.objective = data.objective;
     $('empire-name').textContent = data.name;
@@ -337,7 +339,7 @@ export const home = {
           return h('button', { class: `btn small${selling ? ' quiet' : ''}`, disabled: !left || !pays, onclick: () => trade(amount, selling) },
             `${selling ? 'Vender' : 'Comprar'} ${amount} por ${number((selling ? value : cost) * amount / 100)}`);
         };
-        return h('div', { class: 'trade' }, h('strong', {}, h('img', { class: 'art', src: `/assets/html5/ui/${RESOURCE[kind].art}.webp`, alt: '' }), RESOURCE[kind].name),
+        return h('div', { class: 'trade' }, h('strong', {}, h('img', { class: 'art', src: asset(`/assets/html5/ui/${RESOURCE[kind].art}.webp`), alt: '' }), RESOURCE[kind].name),
           h('div', {}, button(100, false), button(300, false), button(100, true), button(300, true)));
       })]);
     render();
@@ -376,6 +378,8 @@ export const home = {
     this.timer += seconds;
     if (this.timer < 0.25) return;
     this.timer = 0;
+    const hall = keepOf(this.world);
+    this.pace = (hall ? HALL_SPEED[hall.id] || 6 : 3) + (this.world.entities.some(entity => entity.id === GYM) ? 2 : 0);
     const time = eco.now();
     const due = this.world.entities.some(entity => !entity.unit && (entity.row[7].queue?.some(([, at]) => at <= time - 0.3)
       || (eco.isRegrowing(entity) && entity.row[4] && time - entity.row[4] > entity.item.activation + 1)));
@@ -419,8 +423,13 @@ export const home = {
 
 const NODE_CHIPS = { w: 'wood', s: 'rock', g: 'gold' };
 
+// Velocidad original del aldeano según el nivel del ayuntamiento; el gimnasio suma 2.
+const HALL_SPEED = { 26: 5, 289: 5, 139: 5, 321: 5, 140: 6, 322: 6, 141: 6 };
+const GYM = 221;
+
 const handlers = {
   ...effects,
+  workerSpeed: () => home.pace,
   chop(worker, target) {
     const at = middle(target);
     app.engine.particles.burst(NODE_CHIPS[target.item.collect_type] || 'dust', at.x, at.y, 4, 8);
@@ -459,12 +468,11 @@ const input = {
     }
     const hit = engine.pick(tap.x, tap.y, tap.touch);
     const units = mySelection();
+    forgetTouch();
     if (orderAttack(hit, units, home.simulation)) return;
     if (hit) {
       if (hit.unit && hit.side === 0) {
-        const set = tap.shift ? new Set(engine.selection) : new Set();
-        if (tap.shift && set.has(hit)) set.delete(hit); else set.add(hit);
-        engine.select(set);
+        chooseUnit(hit, tap);
         return;
       }
       if (hit.side === 0 && home.useBuilding(hit, units)) return;
@@ -478,10 +486,11 @@ const input = {
     if (!orderMove(tap.tile, units, home.simulation)) engine.select([]);
   },
   double(at) {
-    const { engine } = app;
-    const hit = engine.pick(at.x, at.y);
-    if (!hit?.unit || hit.side !== 0) return false;
-    engine.select(engine.visible.filter(entity => entity.id === hit.id && entity.side === 0 && !entity.dead));
+    if (chooseNear(at)) return true;
+    const hit = app.engine.pick(at.x, at.y, at.touch);
+    const menu = hit && menuOf(hit);
+    if (!menu) return false;
+    menu[2]();
     return true;
   },
   box(units) {

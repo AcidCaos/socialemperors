@@ -1,4 +1,5 @@
 // Aliados (solicitudes y amigos) y vecinos para visitar.
+import { asset } from '../net/site.js';
 import { app } from '../core/app.js';
 import * as api from '../net/api.js';
 import { $, h, icon, openSheet, sheetOpen, toast } from './dom.js';
@@ -23,7 +24,7 @@ export function watchAllies() {
 }
 export function stopAllies() { clearInterval(timer); }
 
-const face = (neighbor, name) => (neighbor?.pic ? h('img', { src: neighbor.pic, alt: '', width: 44, height: 44, loading: 'lazy' }) : h('span', { class: 'avatar' }, name.slice(0, 1).toUpperCase()));
+const face = (neighbor, name) => (neighbor?.pic ? h('img', { src: asset(neighbor.pic), alt: '', width: 44, height: 44, loading: 'lazy' }) : h('span', { class: 'avatar' }, name.slice(0, 1).toUpperCase()));
 
 export async function openAllies(visit) {
   await refreshAllies();

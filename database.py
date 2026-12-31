@@ -77,6 +77,11 @@ def create_menu_tables(conn):
         id TEXT PRIMARY KEY, user_id TEXT NOT NULL, username TEXT NOT NULL, message TEXT NOT NULL,
         detail TEXT NOT NULL, created_epoch BIGINT NOT NULL, closed INTEGER NOT NULL DEFAULT 0
     )''')
+    # En texto (base64): la misma columna sirve para SQLite y PostgreSQL.
+    conn.execute('''CREATE TABLE IF NOT EXISTS report_images (
+        id TEXT PRIMARY KEY, report_id TEXT NOT NULL, mime TEXT NOT NULL, data TEXT NOT NULL
+    )''')
+    conn.execute('CREATE INDEX IF NOT EXISTS report_images_report ON report_images(report_id)')
 
 
 _ready = set()

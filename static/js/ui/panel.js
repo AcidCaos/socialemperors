@@ -3,6 +3,7 @@ import { app } from '../core/app.js';
 import { clock, number, RESOURCE } from '../core/format.js';
 import { canFight, isWorker } from '../game/combat.js';
 import * as eco from '../game/economy.js';
+import { menuOf } from './machines.js';
 import { $, confirm, h, icon, price, thumb, toast } from './dom.js';
 
 let live = null; // Actualiza cifras sin rehacer los botones.
@@ -94,6 +95,8 @@ function buildingPanel(entity, scene) {
     return parts;
   }
 
+  const menu = menuOf(entity);
+  if (menu) acts.append(action(menu[0], menu[1], menu[2], { id: 'menu', main: true }));
   const unit = app.catalog.get(item.trains);
   if (unit?.type === 'u') acts.append(action(`Entrenar ${unit.name}`, 'users', () => scene.train(entity, unit), { id: 'train', main: true, cost: eco.unitCost(scene.world, unit) }));
   if (eco.produces(entity)) {
@@ -137,7 +140,7 @@ function buildingPanel(entity, scene) {
       meter.hidden = false;
       fill.style.transform = `scaleX(${Math.max(0, Math.min(1, 1 - (line[0][1] - eco.now()) / total))})`;
     } else {
-      note.textContent = unit?.type === 'u' ? 'Nadie en la cola' : '';
+      note.textContent = unit?.type === 'u' ? 'Nadie en la cola' : menu ? 'Pulsa el botón azul para abrir su menú' : '';
       meter.hidden = true;
     }
     const signature = line.map(([id, at]) => `${id}:${at}`).join();

@@ -3,12 +3,23 @@ import { ANIM } from '../engine/assets.js';
 import { animate, dyingTime, face, TILE_X, TILE_Y, toWorld } from '../engine/world.js';
 
 const LOGIC_FPS = 30; // attack_interval del juego original va en fotogramas a 30 por segundo
-const AGGRO = { 0: 7, 1: 8 };
+const AGGRO = 10; // AGGRO_RANGE del original.
 
 export const isWorker = entity => entity.unit && entity.item.subcat_functional === 71;
 export const canFight = entity => entity.item.attack > 0 && entity.item.attack_range > 0;
 export const isSoldier = entity => entity.unit && canFight(entity) && !isWorker(entity);
-const speedOf = item => (item.groups.includes('fast') ? 4.2 : item.groups.includes('normal') ? 3.4 : 2.7) * Math.max(0.5, item.velocity / 20);
+
+// Doble clic del juego original: elige hasta 20 unidades del mismo oficio a 10 casillas o menos.
+const NEAR = 10;
+const MOST = 20;
+const CRAFT = { 502: 'healer', 590: 'healer', 866: 'healer', 886: 'healer', 569: 'monk', 570: 'engineer' };
+export const craftOf = ({ id, item }) => CRAFT[id] || ([72, 77, 78, 79, 80].includes(item.subcat_functional) ? (item.attack_range <= 1 ? 'melee' : 'ranged') : item.subcat_functional);
+export function comrades(entity, entities) {
+  const craft = craftOf(entity);
+  const away = other => Math.hypot(other.x - entity.x, other.y - entity.y);
+  return entities.filter(other => other.unit && !other.dead && other.side === entity.side && craftOf(other) === craft && away(other) <= NEAR)
+    .sort((a, b) => away(a) - away(b)).slice(0, MOST);
+}
 const reachOf = entity => (entity.item.attack_range <= 1 ? 1.5 : entity.item.attack_range + 0.5);
 
 class Projectile {
@@ -98,18 +109,36 @@ export class Simulation {
   }
 
   go(entity, goal, reach = 0) {
-    entity.path = this.world.path(entity, goal, reach);
+    // Lo que vuela va en línea recta, por encima de todo.
+    entity.path = entity.item.flying ? [{ x: goal.x, y: goal.y }] : this.world.path(entity, goal, reach);
     entity.goal = goal;
   }
 
-  // Cada unidad recibe una casilla distinta alrededor del destino.
+  // Formación del juego original: un cuadro que crece desde la casilla pulsada, una unidad por casilla.
+  formation(units, x, y) {
+    const { world } = this;
+    const { size } = world;
+    const moving = new Set(units);
+    const taken = new Set(world.entities.filter(entity => entity.unit && !entity.dead && !moving.has(entity) && !entity.path)
+      .map(entity => Math.round(entity.y) * size + Math.round(entity.x)));
+    const start = world.nearestFree(Math.max(0, Math.min(size - 1, x)), Math.max(0, Math.min(size - 1, y)), taken);
+    const cells = [];
+    const add = (cx, cy) => {
+      if (cells.length < units.length && world.inside(cx, cy) && !world.solid[cy * size + cx] && !taken.has(cy * size + cx)) cells.push({ x: cx, y: cy });
+    };
+    for (let ring = 0; start && ring < size && cells.length < units.length; ring += 1) {
+      for (let cy = start.y; cy <= start.y + ring; cy += 1) add(start.x + ring, cy);
+      for (let cx = start.x + ring - 1; cx >= start.x; cx -= 1) add(cx, start.y + ring);
+    }
+    return cells;
+  }
+
   move(units, x, y) {
-    const taken = new Set();
+    const cells = this.formation(units, x, y);
     const sorted = [...units].sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y));
-    for (const unit of sorted) {
-      const cell = this.world.nearestFree(Math.max(0, Math.min(this.world.size - 1, x)), Math.max(0, Math.min(this.world.size - 1, y)), taken);
+    for (const [index, unit] of sorted.entries()) {
+      const cell = cells[index];
       if (!cell) continue;
-      taken.add(cell.y * this.world.size + cell.x);
       this.stop(unit);
       unit.order = { kind: 'move' };
       this.go(unit, cell);
@@ -186,7 +215,7 @@ export class Simulation {
   }
 
   acquire(entity, fighters) {
-    const range = entity.unit ? Math.max(AGGRO[entity.side], entity.item.attack_range + 1) : entity.item.attack_range;
+    const range = entity.unit ? Math.max(AGGRO, entity.item.attack_range + 1) : entity.item.attack_range;
     let best = null;
     let bestScore = Infinity;
     for (const other of fighters) {
@@ -250,14 +279,34 @@ export class Simulation {
       if (order?.kind === 'move') { entity.order = null; entity.home = { x: entity.x, y: entity.y }; }
       this.handlers.arrived?.(entity);
     }
-    if (!entity.target) animate(entity, ANIM.IDLE, now);
+    if (entity.target) return;
+    animate(entity, ANIM.IDLE, now);
+    // En reposo miran de vez en cuando a otro lado (4 % cada 61 fotogramas, como en el original).
+    if (Math.random() < 0.04 * seconds * LOGIC_FPS / 61) this.glance(entity);
   }
 
+  glance(entity) {
+    const dx = Math.round(Math.random() * 2) - 1;
+    const dy = Math.round(Math.random() * 2) - 1;
+    if (dx || dy) face(entity, dx, dy);
+  }
+
+  // Píxeles por fotograma de cada unidad; los aldeanos dependen del ayuntamiento y el gimnasio.
+  speed(entity) {
+    return Math.max(1, (isWorker(entity) && entity.side === 0 && this.handlers.workerSpeed?.()) || entity.item.velocity);
+  }
+
+  // Como en el original, la velocidad se mide en la pantalla y sobre el eje que más avanza.
   step(entity, seconds, now) {
+    let left = seconds;
+    while (left > 0 && entity.path?.length) left = this.advance(entity, left, now);
+  }
+
+  advance(entity, seconds, now) {
     const { world } = this;
     const next = entity.path[0];
     const cell = world.solid[next.y * world.size + next.x];
-    if (cell === 2 && entity.side === 0) {
+    if (cell === 2 && entity.side === 0 && !entity.item.flying) {
       // Una muralla enemiga cierra el paso: se derriba y se sigue.
       const wall = world.entities.find(other => !other.unit && !other.dead && next.x <= other.x && next.x > other.x - other.width
         && next.y <= other.y && next.y > other.y - other.height);
@@ -265,29 +314,29 @@ export class Simulation {
         entity.resume = entity.target || entity.goal;
         entity.target = wall;
         entity.path = null;
-        return;
+        return 0;
       }
     }
-    if (cell === 1 && !(Math.round(entity.x) === next.x && Math.round(entity.y) === next.y)) {
+    if (cell === 1 && !entity.item.flying && !(Math.round(entity.x) === next.x && Math.round(entity.y) === next.y)) {
       // Alguien construyó en medio del camino.
       if (entity.goal) this.go(entity, entity.goal); else entity.path = null;
       if (entity.path?.[0] && world.solid[entity.path[0].y * world.size + entity.path[0].x] === 1) entity.path = null;
-      return;
+      return 0;
     }
     const dx = next.x - entity.x;
     const dy = next.y - entity.y;
-    const distance = Math.hypot(dx, dy);
-    const advance = speedOf(entity.item) * seconds;
-    if (distance > 0.01) face(entity, dx, dy);
+    const time = Math.max(TILE_X * Math.abs(dx - dy), TILE_Y * Math.abs(dx + dy)) / (this.speed(entity) * LOGIC_FPS);
+    if (time > 0.001) face(entity, dx, dy);
     animate(entity, ANIM.WALK, now);
-    if (advance >= distance) {
-      entity.x = next.x;
-      entity.y = next.y;
-      entity.path.shift();
-    } else {
-      entity.x += dx / distance * advance;
-      entity.y += dy / distance * advance;
+    if (seconds < time) {
+      entity.x += dx * seconds / time;
+      entity.y += dy * seconds / time;
+      return 0;
     }
+    entity.x = next.x;
+    entity.y = next.y;
+    entity.path.shift();
+    return seconds - time;
   }
 
   labour(entity, order, seconds, now) {

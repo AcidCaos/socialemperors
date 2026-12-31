@@ -87,7 +87,8 @@ def origin_allowed(source):
             hosts.add(urlsplit(external).netloc.lower())
     except ValueError:
         return False
-    return origin.scheme in ('http', 'https') and origin.netloc.lower() in hosts
+    from pages_access import remote_client
+    return (origin.scheme in ('http', 'https') and origin.netloc.lower() in hosts) or remote_client()
 
 
 def native_game_generation():
@@ -141,6 +142,8 @@ def setup(app):
     app.teardown_appcontext(database.close_request)
 
     app.before_request(database.ensure_menu_tables)
+    import pages_access
+    pages_access.setup(app)
 
     @app.before_request
     def protect_game():

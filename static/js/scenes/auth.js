@@ -4,6 +4,7 @@ import { stopMusic } from '../core/audio.js';
 import { language } from '../core/i18n.js';
 import { loadAccount } from '../core/settings.js';
 import * as api from '../net/api.js';
+import { server } from '../net/site.js';
 import { $, closeDialog, h, icon, openDialog, toast } from '../ui/dom.js';
 import { chooseLanguage } from '../ui/settings.js';
 
@@ -92,6 +93,7 @@ export function resetPassword(token) {
 }
 
 export function setupAuth() {
+  $('admin-link').href = server('/admin');
   const other = language === 'es' ? 'en' : 'es';
   $('forgot').addEventListener('click', forgot);
   $('auth-language').textContent = other === 'en' ? 'English' : 'Español';

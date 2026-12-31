@@ -113,7 +113,7 @@ export class Input {
     const at = this.at(event);
     if (gesture.kind === 'press') {
       const { lastTap } = this;
-      const double = lastTap && event.timeStamp - lastTap.time < 320 && Math.hypot(at.x - lastTap.x, at.y - lastTap.y) < 24;
+      const double = lastTap && event.timeStamp - lastTap.time < 420 && Math.hypot(at.x - lastTap.x, at.y - lastTap.y) < 24;
       this.lastTap = double ? null : { ...at, time: event.timeStamp };
       const tap = { ...at, button: gesture.button, shift: event.shiftKey, touch: gesture.touch, tile: engine.tileAt(at.x, at.y) };
       if (double && !engine.ghost && engine.emit('double', tap)) return;

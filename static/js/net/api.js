@@ -2,6 +2,7 @@
 // así un reintento tras un corte de red nunca cobra dos veces.
 
 import { language } from '../core/i18n.js';
+import { keepToken, server, token } from './site.js';
 
 const state = { csrf: '', generation: null };
 
@@ -22,15 +23,18 @@ async function request(path, body, { retries = 2, keepalive = false } = {}) {
   const options = { keepalive, credentials: 'same-origin', headers: { Accept: 'application/json' } };
   if (body !== undefined) {
     options.method = 'POST';
-    options.headers['Content-Type'] = 'application/json';
+    options.headers['Content-Type'] = body instanceof Blob ? body.type : 'application/json';
     options.headers['X-CSRF-Token'] = state.csrf;
     if (state.generation !== null) options.headers['X-Game-Generation'] = String(state.generation);
-    options.body = JSON.stringify(body);
+    options.body = body instanceof Blob ? body : JSON.stringify(body);
   }
+  const signed = token();
+  if (signed) options.headers['X-Session'] = signed;
   for (let attempt = 0; ; attempt += 1) {
     let response;
     try {
-      response = await fetch(path, options);
+      response = await fetch(server(path), options);
+      keepToken(response.headers.get('X-Session'));
     } catch {
       if (attempt < retries) {
         await new Promise(resolve => setTimeout(resolve, 500 * 2 ** attempt));
@@ -75,6 +79,7 @@ export const site = () => request('/api/html5/site');
 export const online = () => request('/api/html5/online', {}, { retries: 0 });
 export const purchases = () => request('/api/html5/purchases');
 export const report = fields => request('/api/html5/report', fields, { retries: 0 });
+export const reportImage = (id, blob) => request(`/api/html5/report/${id}/image`, blob, { retries: 0 });
 export const email = () => request('/api/html5/email');
 export const changeEmail = fields => request('/api/html5/email', fields, { retries: 0 });
 export const recover = fields => request('/api/html5/recover', fields, { retries: 0 });
@@ -110,8 +115,9 @@ export const finishSkirmish = body => {
 
 // Aliados: el servicio social responde {ok, data} o {ok: false, error: {code, message}}.
 export async function social(action, data = {}) {
-  const response = await fetch('/api/social', { method: 'POST', credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': state.csrf },
+  const signed = token();
+  const response = await fetch(server('/api/social'), { method: 'POST', credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': state.csrf, ...(signed ? { 'X-Session': signed } : {}) },
     body: JSON.stringify({ id: uuid(), action, data }) }).catch(() => null);
   const answer = await response?.json().catch(() => null);
   if (!answer?.ok) throw new ApiError(answer?.error?.code || 'offline', answer?.error?.message || 'No hay conexión con el servidor. Inténtalo de nuevo.', response?.status);

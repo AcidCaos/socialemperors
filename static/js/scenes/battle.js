@@ -10,7 +10,7 @@ import * as api from '../net/api.js';
 import { closeDialog, closeSheet, confirm, h, icon, openDialog, openSheet, price, sheetOpen, thumb, toast } from '../ui/dom.js';
 import { drawMinimap, sceneBar, stat } from '../ui/hud.js';
 import { refreshPanel, renderPanel } from '../ui/panel.js';
-import { defaultZoom, effects, middle, mySelection, orderAttack, orderMove, problem } from './common.js';
+import { chooseNear, chooseUnit, defaultZoom, effects, forgetTouch, middle, mySelection, orderAttack, orderMove, problem } from './common.js';
 
 const MAX_SQUAD = 40;
 const home = params => go('home', { center: true, ...params }, { text: 'Volviendo a casa…' });
@@ -36,7 +36,7 @@ const scene = {
     this.battle.onEnd = won => setTimeout(() => this.end(won), 1500);
     engine.bind({
       tap: tap => this.tap(tap),
-      double: at => { const hit = engine.pick(at.x, at.y); if (hit?.unit && hit.side === 0) engine.select(engine.visible.filter(entity => entity.id === hit.id && entity.side === 0 && !entity.dead)); return true; },
+      double: chooseNear,
       box: units => { engine.select(units.filter(unit => unit.side === 0)); app.boxTool(false); },
       select: () => renderPanel(this),
       moved: () => { this.follow = false; },
@@ -66,12 +66,10 @@ const scene = {
     const hit = engine.pick(tap.x, tap.y, tap.touch);
     const units = mySelection();
     this.follow = false;
+    forgetTouch();
     if (orderAttack(hit, units, this.simulation)) return;
-    if (hit?.unit && hit.side === 0) {
-      const set = tap.shift ? new Set(engine.selection) : new Set();
-      if (tap.shift && set.has(hit)) set.delete(hit); else set.add(hit);
-      engine.select(set);
-    } else if (hit && hit.side !== 2) engine.select([hit]);
+    if (hit?.unit && hit.side === 0) chooseUnit(hit, tap);
+    else if (hit && hit.side !== 2) engine.select([hit]);
     else if (!orderMove(tap.tile, units, this.simulation)) engine.select([]);
   },
 

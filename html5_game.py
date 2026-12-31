@@ -334,8 +334,10 @@ class Game:
 def cmd_buy(game, args):
     item_id, x, y = integer(args, 'id'), integer(args, 'x'), integer(args, 'y')
     item = get_item_from_id(item_id)
-    if item is None or str(item.get('in_store')) not in ('1', '3') or num(item.get('cost')) <= 0:
+    if item is None or (str(item.get('in_store')) not in ('1', '3') and item_id not in MACHINES) or num(item.get('cost')) <= 0:
         raise Rejected('not_available', 'Este elemento no está a la venta.')
+    if item_id in MACHINES and any(row[0] == item_id for row in game.town['items']):
+        raise Rejected('not_available', 'Solo puedes tener una máquina de este tipo.')
     if game.town['level'] < num(item.get('min_level')):
         raise Rejected('level', f'Necesitas el nivel {item["min_level"]}.')
     check_space(game.town, item_id, x, y)
@@ -624,10 +626,98 @@ def cmd_exchange(game, args):
     game.gain('g', num(values['EXCHANGE_GOLD'], 2500))
 
 
+# ------------------------------------------------- máquinas del tiempo y del clima
+
+WEATHER_MACHINE, TIME_MACHINE = 373, 1463
+MACHINES = {WEATHER_MACHINE, TIME_MACHINE}
+SKINS = (0, 1, 2, 4, 5, 6)  # Pradera, desierto, nieve, montaña, jungla y nubes.
+# Relojes del cliente Flash que también adelanta un viaje en el tiempo.
+OLD_CLOCKS = ('timestampLastBonus', 'kompuLastTimeStamp', 'timeStampTakeCare', 'timeStampTakeCareMonster', 'riderTimeStamp',
+              'timeStampHeavySiegePeriod', 'timeStampHeavySiegeAttack', 'timeStampDartsReset', 'timeStampDartsNewFree', 'lastEnemySpawn')
+
+
+def time_packets():
+    return [(float(packet['hours']), num(packet['price'])) for packet in get_game_config()['globals']['TIME_MACHINE']]
+
+
+def hourglasses(game):
+    """Relojes de arena guardados, en la misma lista que usaba el cliente Flash."""
+    kept = game.private.get('countTimePacket')
+    kept = kept if isinstance(kept, list) else []
+    return [max(0, num(kept[index])) if index < len(kept) else 0 for index in range(len(time_packets()))]
+
+
+def needs(game, machine):
+    if not any(row[0] == machine for row in game.town['items']):
+        raise Rejected('not_available', 'Necesitas construir esa máquina en tu imperio.')
+
+
+def cmd_time_buy(game, args):
+    needs(game, TIME_MACHINE)
+    packets, kept = time_packets(), hourglasses(game)
+    index = integer(args, 'packet', 0, len(packets) - 1)
+    game.pay('c', packets[index][1])
+    kept[index] += 1
+    game.private['countTimePacket'] = kept
+
+
+def cmd_time_use(game, args):
+    """Viajar al futuro equivale a que todo hubiera empezado antes."""
+    needs(game, TIME_MACHINE)
+    packets, kept = time_packets(), hourglasses(game)
+    index = integer(args, 'packet', 0, len(packets) - 1)
+    if not kept[index]:
+        raise Rejected('not_available', 'Compra ese reloj de arena antes de usarlo.')
+    kept[index] -= 1
+    game.private['countTimePacket'] = kept
+    seconds = int(packets[index][0] * 3600)
+    for row in game.town['items']:
+        if row[4] > 0:
+            row[4] = max(1, row[4] - seconds)
+        if queue_of(row):
+            row[7]['queue'] = [[unit, end - seconds] for unit, end in queue_of(row)]
+    for last in (game.state.get('skirmishes') or {}).values():
+        if isinstance(last, dict) and num(last.get('at')):
+            last['at'] = num(last['at']) - seconds
+    for clock in OLD_CLOCKS:
+        if num(game.private.get(clock)) > seconds:
+            game.private[clock] = num(game.private[clock]) - seconds
+    game.state['travelled'] = num(game.state.get('travelled')) + seconds
+    game.settle()
+    game.count('travel')
+    game.events.append({'type': 'travel', 'seconds': seconds})
+
+
+def skins_owned(game):
+    unlocked = game.private.get('unlockedSkins')
+    pairs = enumerate(unlocked) if isinstance(unlocked, list) else (unlocked or {}).items()
+    return sorted({0, num(game.town.get('skin'))} | {num(key) for key, value in pairs if value in (True, 'true', 1)})
+
+
+def cmd_skin(game, args):
+    needs(game, WEATHER_MACHINE)
+    skin = args.get('skin')
+    if type(skin) is not int or skin not in SKINS:
+        raise Rejected('invalid_argument', 'La acción enviada no es válida.')
+    if skin not in skins_owned(game):
+        game.pay('c', num(get_game_config()['globals']['COST_UNLOCK_SKIN']))
+        unlocked = game.private.setdefault('unlockedSkins', {})
+        if isinstance(unlocked, list):
+            unlocked.extend([False] * (skin + 1 - len(unlocked)))
+            unlocked[skin] = True
+        else:
+            unlocked[str(skin)] = True
+    game.town['skin'] = skin
+
+
+def market_day(game):
+    return (game.now + num(game.state.get('travelled'))) // 86400
+
+
 def market_prices(game):
     values = get_game_config()['globals']
     traded = game.state.get('trades') or {}
-    if num(traded.get('day')) != game.now // 86400:
+    if num(traded.get('day')) != market_day(game):
         traded = {}
     result = {}
     for kind in ('w', 's', 'f'):
@@ -655,7 +745,7 @@ def cmd_trade(game, args):
     else:
         game.pay('g', price['buy'] * lots)
         game.gain(kind, amount)
-    day = game.now // 86400
+    day = market_day(game)
     traded = game.state.get('trades') or {}
     if num(traded.get('day')) != day:
         traded = {'day': day}

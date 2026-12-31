@@ -65,6 +65,7 @@ jobs:
         env:
           SECRET_KEY: solo-ci
           LOCAL_DATABASE_PATH: ${{ runner.temp }}/juego.sqlite3
+          PAGES_ORIGIN: http://localhost:5051
           OBJC_DISABLE_INITIALIZE_FORK_SAFETY: 'YES'
         run: |
           python init_storage.py
@@ -74,6 +75,8 @@ jobs:
       # Estas máquinas no tienen tarjeta gráfica: el mínimo de FPS solo detecta bloqueos.
       - name: Playwright
         if: matrix.browser != 'safari'
+        env:
+          LOCAL_DATABASE_PATH: ${{ runner.temp }}/juego.sqlite3
         run: node tests/e2e/html5.js http://127.0.0.1:5050 --browser ${{ matrix.browser }} --shots shots --serial --fps 20
       - name: Safari real
         if: matrix.browser == 'safari'

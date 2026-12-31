@@ -11,7 +11,7 @@ import { dayCycle, isChristmas, weatherAt } from '../../static/js/engine/sky.js'
 import { tr, useWords } from '../../static/js/core/i18n.js';
 import { WORDS } from '../../static/js/core/english.js';
 import { toTile, toWorld, World } from '../../static/js/engine/world.js';
-import { Battle, Simulation } from '../../static/js/game/combat.js';
+import { Battle, comrades, Simulation } from '../../static/js/game/combat.js';
 import * as eco from '../../static/js/game/economy.js';
 
 const base = { life: 100, attack: 0, attack_range: 0, defense: 0, velocity: 20, groups: [], width: 1, height: 1, collect: 0, collect_type: 'g', activation: 0, unit_capacity: 0, race: 'h', category_id: 1 };
@@ -133,6 +133,52 @@ describe('unidades y combate', () => {
     run(simulation, 8);
     assert.equal(new Set(map.entities.map(unit => `${unit.x},${unit.y}`)).size, 3);
     for (const unit of map.entities) assert.ok(Math.hypot(unit.x - 52, unit.y - 52) < 2);
+  });
+  it('la velocidad es la original: píxeles por fotograma sobre el eje dominante', () => {
+    // De (45,45) a (53,45): 432 px en horizontal; a 6 px por fotograma y 30 fps son 2,4 s.
+    const slow = { ...catalog.get(509), velocity: 6 };
+    const map = world([row(509, 45, 45)], { catalog: new Map([[509, slow]]) });
+    const [unit] = map.entities;
+    const simulation = new Simulation(map);
+    simulation.move([unit], 53, 45);
+    run(simulation, 1.2);
+    assert.ok(Math.abs(unit.x - 49) < 0.35, `a mitad de camino: ${unit.x}`);
+    run(simulation, 1.4);
+    assert.deepEqual([unit.x, unit.y, unit.path], [53, 45, null]);
+  });
+  it('el aldeano va más rápido con un ayuntamiento mejor', () => {
+    const walk = pace => {
+      const map = world([row(500, 45, 45)]);
+      const simulation = new Simulation(map, { workerSpeed: () => pace });
+      simulation.move(map.entities, 55, 45);
+      run(simulation, 1);
+      return map.entities[0].x - 45;
+    };
+    assert.ok(Math.abs(walk(6) / walk(3) - 2) < 0.15);
+  });
+  it('lo que vuela cruza por encima de los edificios en línea recta', () => {
+    const map = world([row(26, 52, 52), row(509, 46, 50)], { catalog: new Map([[26, catalog.get(26)], [509, { ...catalog.get(509), flying: 1, velocity: 6 }]]) });
+    const unit = map.entities.find(entity => entity.unit);
+    const simulation = new Simulation(map);
+    simulation.move([unit], 56, 50);
+    assert.equal(unit.path.length, 1);
+    run(simulation, 1);
+    assert.equal(unit.y, 50);
+    run(simulation, 4);
+    assert.deepEqual([unit.x, unit.y], [56, 50]);
+  });
+  it('el grupo forma un cuadro que crece desde la casilla pulsada', () => {
+    const map = world([1, 2, 3, 4].map(n => row(509, 44 + n, 44)));
+    const cells = new Simulation(map).formation(map.entities, 50, 50);
+    assert.deepEqual(cells.map(cell => [cell.x, cell.y]), [[50, 50], [51, 50], [51, 51], [50, 51]]);
+  });
+  it('el doble clic elige a los compañeros del mismo oficio que están cerca', () => {
+    const crowd = Array.from({ length: 25 }, (_, n) => row(509, 45 + (n % 5), 45 + Math.floor(n / 5)));
+    const map = world([...crowd, row(516, 46, 50), row(500, 47, 50), row(900, 48, 50), row(509, 59, 59)]);
+    const near = comrades(map.entities[0], map.entities);
+    assert.equal(near[0], map.entities[0]);
+    assert.equal(near.length, 20, 'como máximo 20');
+    assert.ok(near.every(unit => unit.id === 509 && unit.x < 55));
   });
   it('un soldado derrota a un enemigo débil y avisa una sola vez', () => {
     const map = world([row(509, 45, 45), row(900, 50, 50)]);

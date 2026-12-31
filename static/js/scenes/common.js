@@ -4,7 +4,7 @@ import { sound } from '../core/audio.js';
 import { clamp } from '../core/format.js';
 import { device } from '../core/settings.js';
 import { toWorld } from '../engine/world.js';
-import { canFight } from '../game/combat.js';
+import { canFight, comrades } from '../game/combat.js';
 import { state } from '../game/economy.js';
 import { closeDialog, closeSheet, h, openDialog, toast } from '../ui/dom.js';
 
@@ -42,6 +42,28 @@ export function ping(target) {
 }
 
 export const mySelection = () => [...app.engine.selection].filter(entity => entity.unit && entity.side === 0 && !entity.dead);
+
+// Un toque elige la unidad (con Mayús, la suma o la quita); dos, también a sus compañeras cercanas.
+let touched = null;
+export const forgetTouch = () => { touched = null; };
+export function chooseUnit(hit, tap) {
+  const { engine } = app;
+  const set = tap.shift ? new Set(engine.selection) : new Set();
+  if (tap.shift && set.has(hit)) set.delete(hit); else set.add(hit);
+  engine.select(set);
+  touched = hit;
+}
+export function chooseNear(at) {
+  const { engine } = app;
+  const hit = engine.pick(at.x, at.y, at.touch);
+  // Si iba andando, el segundo toque ya no cae encima: vale la que eligió el primero.
+  const unit = hit?.unit && hit.side === 0 ? hit : touched;
+  touched = null;
+  if (!unit || unit.dead) return false;
+  engine.select(new Set([...(at.shift ? engine.selection : []), ...comrades(unit, engine.world.entities)]));
+  sound('tap');
+  return true;
+}
 
 // Órdenes a tropas comunes al imperio y a la batalla. Devuelve true si ya se atendió.
 export function orderAttack(hit, units, simulation) {

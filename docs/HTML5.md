@@ -77,7 +77,7 @@ En un navegador, contra un servidor de pruebas (crea cuentas nuevas, no usar en 
 node tests/e2e/html5.js http://127.0.0.1:5050 --browser chrome --shots /tmp/capturas
 ```
 
-`--browser` admite `chromium`, `chrome`, `msedge`, `firefox` y `webkit`. `--only` elige recorridos: `partida`, `batalla`, `vecinos`, `aliados`, `ajustes`, `memoria`, `movil` y `fluidez`. Falla con cualquier error de consola, respuesta 4xx/5xx o petición de Ruffle o SWF. El servidor admite 20 registros por IP cada 15 minutos: para repetir muchas veces, usa una base de datos nueva.
+`--browser` admite `chromium`, `chrome`, `msedge`, `firefox` y `webkit`. `--only` elige recorridos: `partida`, `batalla`, `vecinos`, `aliados`, `ajustes`, `menu`, `maquinas`, `pages`, `memoria`, `movil` y `fluidez`. Falla con cualquier error de consola, respuesta 4xx/5xx o petición de Ruffle o SWF. El servidor admite 20 registros por IP cada 15 minutos: para repetir muchas veces, usa una base de datos nueva. `maquinas` necesita la misma `LOCAL_DATABASE_PATH` que el servidor y `pages`, que este tenga `PAGES_ORIGIN=http://localhost:5051`.
 
 `fluidez` mide los FPS moviendo el mapa y exige 55. En la batalla las tropas se refuerzan dentro del navegador, porque se prueba el flujo y no el equilibrio.
 
@@ -99,6 +99,38 @@ El botón «Menú» reúne sonido, juego, cuenta, ayuda y comunidad (`static/js/
 - **Comunidad y reportes:** se gestionan en `/admin`. Las redes sin enlace no se muestran.
 - **Recuperar contraseña:** `python3 tools/configurar_correo.py` en el servidor pide los datos SMTP, prueba el envío y los guarda en `saves/correo.json`.
 - **Inglés:** `core/english.js`. Las pruebas fallan si queda un texto sin traducir.
+
+## Movimiento original
+
+Datos tomados del programa original de 2011:
+
+- **Velocidad:** cada unidad tiene la suya en `config/original_speeds.json`, en píxeles por fotograma a 30 fps sobre el eje de la pantalla que más avanza. La configuración del servidor traía 20 para todas.
+- **Aldeanos:** 5 píxeles, 6 desde el tercer ayuntamiento, y 2 más con el gimnasio.
+- **Grupos:** forman un cuadro que crece desde la casilla pulsada. Lo que vuela va en línea recta.
+- **En reposo** miran a otro lado de vez en cuando, y reaccionan a un enemigo a 10 casillas.
+- **Doble clic (o doble toque):** elige hasta 20 unidades del mismo oficio a 10 casillas o menos. Con Mayús se suman a las ya elegidas.
+
+## Edificios con menú
+
+- **Máquina del tiempo** (1463): seis relojes de arena que se compran con cash y adelantan recursos, entrenamientos y esperas de batalla (`time_buy`, `time_use`).
+- **Máquina del clima** (373): seis paisajes; cada uno se desbloquea una vez (`skin`).
+- Puertos, zepelines y arena abren Batallas; mercado aliado, mesa redonda y embajadas, Aliados; el almacén de unidades, la pestaña Almacén.
+- Sin menú propio todavía: cementerio, altar de héroes, nidos de dragones y monstruos, y escuela de magia.
+
+## Imágenes en los reportes
+
+Hasta tres por reporte: elegidas, arrastradas, pegadas o capturadas del juego. El navegador las reduce a JPEG y el servidor solo admite JPG, PNG o WebP de hasta 900 kB. Se ven en el panel de administración y se borran al cerrar el reporte.
+
+## GitHub Pages
+
+Pages solo sirve archivos: aloja la página, el programa y los dibujos (unos 555 MB), y las cuentas y partidas siguen en el servidor de Oracle. `tools/build_pages.py` prepara la carpeta y `.github/workflows/pages.yml` la publica en cada push.
+
+1. Desplegar antes esta versión en Oracle, que es la que acepta conexiones desde Pages.
+2. En GitHub: **Settings → Pages → Source → GitHub Actions**.
+3. Si la primera publicación se rechaza por la rama: **Settings → Environments → github-pages → Deployment branches** y añadir `feature/html5-modern`.
+4. **Actions → GitHub Pages → Run workflow**, o esperar al siguiente push.
+
+El servidor solo admite la dirección de `PAGES_ORIGIN` (por defecto `https://pnarvaez-code.github.io`; vacía, lo desactiva). Como los navegadores bloquean las cookies entre webs distintas, allí la sesión firmada viaja en la cabecera `X-Session` y se guarda en el navegador (`pages_access.py`).
 
 ## Personajes en alta definición
 

@@ -33,6 +33,7 @@ NAMES = {
     'Bakery': 'Panadería', 'Allies Building': 'Casa de aliados', 'Heroes Grave': 'Tumba de héroes', 'Allies Market': 'Mercado de aliados',
     'Zeppelin Tower': 'Torre del zepelín', 'Odin Statue': 'Estatua de Odín', 'Oil Tower': 'Torre de aceite',
     'Elephant Stables': 'Establo de elefantes', 'Tower Workshop': 'Taller de torres', 'Recruitment Prize': 'Premio de reclutamiento',
+    'Weather Machine': 'Máquina del clima', 'Time Machine': 'Máquina del tiempo',
     'Round Table': 'Mesa redonda', 'Mummy Pyramid': 'Pirámide de momias', 'Wizardry Academy': 'Academia de magia',
     'Water Tower': 'Torre de agua', "Neptune's Palace": 'Palacio de Neptuno', 'Elf House': 'Casa élfica', 'Fortress': 'Fortaleza',
     'Great Church': 'Gran iglesia', 'Ent Barrack': 'Cuartel de ents', 'Infernal Wall': 'Muralla infernal',

@@ -1,4 +1,5 @@
 """Servicios del menú: jugadores en línea, correo, compras, reportes y comunidad."""
+import base64
 import json
 import os
 import re
@@ -119,20 +120,70 @@ def report():
         return failure('invalid_argument', 'Cuéntanos el problema con 10 letras o más.')
     if not rate_allowed('report', account['user_id'], 5):
         return failure('rate', 'Ya has enviado varios reportes. Inténtalo de nuevo en 15 minutos.', 429)
+    report_id = str(uuid.uuid4())
     database.execute(database.request_connection(), '''INSERT INTO reports (id,user_id,username,message,detail,created_epoch)
-        VALUES (%s,%s,%s,%s,%s,%s)''', (str(uuid.uuid4()), account['user_id'], account['username'],
+        VALUES (%s,%s,%s,%s,%s,%s)''', (report_id, account['user_id'], account['username'],
                                       message.strip(), detail[:300], int(time.time())))
+    return {'ok': True, 'id': report_id}
+
+
+MAX_IMAGES, MAX_IMAGE_BYTES = 3, 900_000
+
+
+def image_type(data):
+    """El tipo sale del contenido, nunca de lo que diga el navegador. SVG no: puede llevar código."""
+    if data.startswith(b'\xff\xd8\xff'):
+        return 'image/jpeg'
+    if data.startswith(b'\x89PNG\r\n\x1a\n'):
+        return 'image/png'
+    if data[:4] == b'RIFF' and data[8:12] == b'WEBP':
+        return 'image/webp'
+    return None
+
+
+@html5_bp.post('/api/html5/report/<report_id>/image')
+def report_image(report_id):
+    """Una imagen por petición, para no superar el tamaño máximo de los servidores intermedios."""
+    account, problem = current_player()
+    if problem or unsafe_request():
+        return problem or unsafe_request()
+    if (request.content_length or 0) > MAX_IMAGE_BYTES:
+        return failure('too_large', 'La imagen pesa demasiado.', 413)
+    data = request.get_data(cache=False)
+    mime = image_type(data)
+    if mime is None:
+        return failure('image', 'Ese archivo no es una imagen JPG, PNG o WebP.')
+    conn = database.request_connection()
+    # El cambio sobre el reporte lo bloquea: dos envíos a la vez no superan el máximo.
+    own = database.execute(conn, '''UPDATE reports SET closed=closed WHERE id=%s AND user_id=%s AND closed=0 AND created_epoch>%s
+        RETURNING id''', (report_id, account['user_id'], int(time.time()) - 900)).fetchone()
+    if not own:
+        return failure('not_found', 'Ese reporte ya no admite imágenes.', 404)
+    if database.execute(conn, 'SELECT COUNT(*) FROM report_images WHERE report_id=%s', (report_id,)).fetchone()[0] >= MAX_IMAGES:
+        return failure('full', f'Puedes adjuntar {MAX_IMAGES} imágenes como máximo.', 409)
+    database.execute(conn, 'INSERT INTO report_images (id,report_id,mime,data) VALUES (%s,%s,%s,%s)',
+                     (str(uuid.uuid4()), report_id, mime, base64.b64encode(data).decode()))
     return {'ok': True}
+
+
+def stored_image(image_id):
+    row = database.execute(database.request_connection(), 'SELECT mime,data FROM report_images WHERE id=%s', (image_id,)).fetchone()
+    return (row[0], base64.b64decode(row[1])) if row else None
 
 
 def open_reports(limit=30):
     rows = database.execute(database.request_connection(), '''SELECT id,username,message,detail,created_epoch FROM reports
         WHERE closed=0 ORDER BY created_epoch DESC,id LIMIT %s''', (limit,)).fetchall()
-    return [dict(zip(('id', 'username', 'message', 'detail', 'at'), row)) for row in rows]
+    reports = [dict(zip(('id', 'username', 'message', 'detail', 'at'), row), images=[]) for row in rows]
+    for report in reports:
+        report['images'] = [row[0] for row in database.execute(database.request_connection(),
+                            'SELECT id FROM report_images WHERE report_id=%s ORDER BY id', (report['id'],)).fetchall()]
+    return reports
 
 
 def close_report(report_id):
     database.execute(database.request_connection(), 'UPDATE reports SET closed=1 WHERE id=%s', (report_id,))
+    database.execute(database.request_connection(), 'DELETE FROM report_images WHERE report_id=%s', (report_id,))
 
 
 # ------------------------------------------------------ correo y recuperación

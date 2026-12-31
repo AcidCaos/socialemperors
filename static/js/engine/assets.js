@@ -1,5 +1,7 @@
 // Recursos: carga, caché con presupuesto de memoria y elección del fotograma.
 
+import { asset } from '../net/site.js';
+
 export const ANIM = { IDLE: 0, WALK: 1, ATTACK: 2, DIE: 3, HARVEST: 4, REPAIR: 5 };
 const MEGA = 1048576;
 // Píxeles descomprimidos (4 bytes cada uno). Safari en iPhone cierra la pestaña si se abusa.
@@ -19,7 +21,7 @@ class Sprite {
 
   async load() {
     const [path, version] = this.url.split('?');
-    const file = kind => `${path}.${kind}${version ? `?${version}` : ''}`;
+    const file = kind => `${asset(path)}.${kind}${version ? `?${version}` : ''}`;
     for (let attempt = 0; attempt < 3 && !this.ready; attempt += 1) {
       if (attempt) await pause(600 * attempt);
       try {
@@ -146,7 +148,7 @@ export function picture(url) {
   let image = pictures.get(url);
   if (!image) {
     image = new Image();
-    image.src = url;
+    image.src = asset(url);
     pictures.set(url, image);
   }
   return image;

@@ -1,4 +1,5 @@
 // Música original y efectos suaves sintetizados: no descargan nada.
+import { asset } from '../net/site.js';
 import { account, onChange } from './settings.js';
 
 const music = new Audio();
@@ -28,7 +29,7 @@ export function playMusic(name = track) {
   if (!track) return;
   music.volume = account.volume / 100 * 0.5;
   if (!account.music || document.hidden) { music.pause(); return; }
-  const url = `/assets/music/${encodeURIComponent(track)}.mp3`;
+  const url = asset(`/assets/music/${encodeURIComponent(track)}.mp3`);
   if (!music.src.endsWith(url)) music.src = url;
   music.play().catch(() => {}); // Los navegadores esperan al primer toque del jugador.
 }

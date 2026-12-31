@@ -5,7 +5,10 @@ import { number } from '../core/format.js';
 import { language } from '../core/i18n.js';
 import { account, device, setAccount, setDevice, snowing } from '../core/settings.js';
 import * as api from '../net/api.js';
-import { closeDialog, closeSheet, confirm, h, icon, openDialog, toast } from './dom.js';
+import { attachments } from './attach.js';
+import { asset } from '../net/site.js';
+import * as eco from '../game/economy.js';
+import { $, closeDialog, closeSheet, confirm, h, icon, openDialog, toast } from './dom.js';
 import { startTutorial } from './tutorial.js';
 
 const KEYS = [['B', 'Construir'], ['E', 'Elegir ejército'], ['R', 'Elegir con recuadro'], ['V', 'Aliados'], ['H', 'Ir al ayuntamiento'], ['Esc', 'Cancelar']];
@@ -14,14 +17,15 @@ const DRAGONS = { small: 'Reducido', original: 'Original', large: 'Grande' };
 const QUALITIES = { auto: 'Automática', high: 'Alta', medium: 'Media', low: 'Baja' };
 const LANGUAGES = { es: 'Español', en: 'English' };
 const NETWORKS = { discord: ['Discord', '#5865f2'], facebook: ['Facebook', '#0866ff'], instagram: ['Instagram', '#d6296b'], whatsapp: ['WhatsApp', '#128c4a'], tiktok: ['TikTok', '#111111'] };
-const SPENT = { buy: 'Compra', exchange: 'Cambio por oro', expand: 'Ampliación de terreno', upgrade: 'Mejora' };
+const SPENT = { buy: 'Compra', exchange: 'Cambio por oro', expand: 'Ampliación de terreno', upgrade: 'Mejora', time_buy: 'Reloj de arena', skin: 'Paisaje' };
 
 let scroll = 0;
 const saved = (name, value) => setAccount(name, value).catch(error => toast(error.message, 'error'));
 const tile = (name, color) => h('span', { class: 'tile', style: `background:${color}` }, icon(name));
 const words = (label, detail) => h('span', { class: 'words' }, h('span', {}, label), detail ? h('small', {}, detail) : null);
 const group = (title, ...rows) => h('section', { class: 'menu-group' }, h('h3', {}, title), h('div', { class: 'menu-list' }, rows.flat()));
-const toggle = (id, name, color, label, value, change) => h('label', { class: 'menu-row' }, tile(name, color), words(label),
+// Ajuste rápido: la casilla entera se enciende o se apaga de un toque.
+const toggle = (id, name, color, label, value, change) => h('label', { class: 'quick' }, tile(name, color), h('span', {}, label),
   h('input', { type: 'checkbox', role: 'switch', id, checked: value, onchange: event => change(event.target.checked, event.target) }));
 const row = (id, name, color, label, detail, open) => h('button', { class: 'menu-row', id, onclick: open }, tile(name, color), words(label, detail), icon('chevron-right'));
 
@@ -100,20 +104,26 @@ async function purchases() {
     page('Mis compras', [h('p', {}, 'Lo último que has pagado con cash. El juego no cobra dinero real.'),
       list.length ? h('ul', { class: 'menu-list', id: 'purchases' }, list.map(entry => h('li', { class: 'menu-row' },
         words(entry.kind === 'buy' && app.catalog.get(entry.item)?.name || SPENT[entry.kind] || 'Cash gastado', date.format(entry.at * 1000)),
-        h('b', { class: 'price' }, `−${number(entry.cash)}`, h('img', { class: 'art', src: '/assets/html5/ui/cash.webp', alt: 'Cash' })))))
+        h('b', { class: 'price' }, `−${number(entry.cash)}`, h('img', { class: 'art', src: asset('/assets/html5/ui/cash.webp'), alt: 'Cash' })))))
         : h('p', { class: 'odds' }, 'Todavía no hay compras. Aparecerán aquí a partir de ahora.')]);
   } catch (error) { toast(error.message, 'error'); }
 }
 
 function report() {
   const text = h('textarea', { id: 'report-text', rows: 5, minLength: 10, maxLength: 1000, required: true, placeholder: '¿Qué ha pasado? ¿Qué estabas haciendo?' });
-  page('Reportar un problema', [h('p', {}, 'Lo leerá quien administra el juego. También se envían la versión del juego, tu navegador y el tamaño de la pantalla.'),
-    form(h('label', {}, h('span', {}, 'Describe el problema'), text), 'Enviar reporte', async () => {
-      const { engine, scene, site } = app;
-      await api.report({ message: text.value, detail: `v${site.version} ${scene?.name} ${engine.width}x${engine.height} ${engine.level} ${Math.round(engine.stats.fps)}fps ${navigator.userAgent}` });
-      toast('¡Gracias! Hemos recibido tu reporte.', 'good');
-      openMenu(true);
-    })], text);
+  const images = attachments();
+  const sheet = form([h('label', {}, h('span', {}, 'Describe el problema'), text), images.node], 'Enviar reporte', async () => {
+    const { engine, scene, site } = app;
+    const { id } = await api.report({ message: text.value, detail: `v${site.version} ${scene?.name} ${engine.width}x${engine.height} ${engine.level} ${Math.round(engine.stats.fps)}fps ${navigator.userAgent}` });
+    // El texto ya está guardado: si falla una imagen se avisa, pero no se repite el reporte.
+    let lost = 0;
+    for (const blob of images.blobs()) await api.reportImage(id, blob).catch(() => { lost += 1; });
+    images.clear();
+    if (lost) toast('Hemos recibido tu reporte, pero alguna imagen no se pudo enviar.', 'error'); else toast('¡Gracias! Hemos recibido tu reporte.', 'good');
+    openMenu(true);
+  });
+  images.listen(sheet);
+  page('Reportar un problema', [h('p', {}, 'Lo leerá quien administra el juego. También se envían la versión del juego, tu navegador y el tamaño de la pantalla.'), sheet], text);
 }
 
 const about = () => page('Acerca del juego', [h('p', { class: 'logo' }, 'Social Empires'),
@@ -132,39 +142,49 @@ function leave() {
   }, { danger: true });
 }
 
+function profile() {
+  const [won, needed] = eco.levelProgress();
+  return h('header', { class: 'profile' }, h('span', { class: 'medal' }, number(eco.state.resources.level)),
+    h('div', {}, h('strong', { 'data-raw': true }, $('empire-name').textContent), h('small', {}, `${number(won)} / ${number(needed)} XP`),
+      h('div', { class: 'meter' }, h('i', { style: `transform:scaleX(${Math.min(1, won / needed)})` }))),
+    h('span', { class: 'purse' }, h('img', { class: 'art', src: asset('/assets/html5/ui/cash.webp'), alt: 'Cash' }), h('b', {}, number(eco.state.resources.cash))));
+}
+
 function openMenu(returning = false) {
   const inHome = app.scene?.name === 'home';
   const links = Object.entries(NETWORKS).filter(([key]) => app.site.community?.[key]);
   openDialog('Menú', [
     h('i', { id: 'menu-top', hidden: true }),
-    group('Sonido',
+    eco.state.config ? profile() : null,
+    h('section', { class: 'menu-group' }, h('h3', {}, 'Ajustes rápidos'), h('div', { class: 'quicks' },
       toggle('set-music', 'music', '#7a4fd0', 'Música', account.music, value => saved('music', value)),
       toggle('set-effects', 'volume-2', '#2872c9', 'Efectos', account.effects, value => { saved('effects', value); if (value) sound('collect'); }),
-      row('open-volume', 'sliders-horizontal', '#a8622a', 'Volumen', `${account.volume} %`, volume)),
-    group('Juego',
       toggle('set-weather', 'cloud-sun', '#2b86b8', 'Clima', device.weather, value => setDevice('weather', value)),
       toggle('set-cycle', 'sun-moon', '#4a55b5', 'Ciclo de día y noche', device.dayNight, value => setDevice('dayNight', value)),
-      toggle('set-lights', 'lightbulb', '#b57a00', 'Luces de los edificios de noche', device.lights, value => setDevice('lights', value)),
+      toggle('set-lights', 'lightbulb', '#b57a00', 'Luces de noche', device.lights, value => setDevice('lights', value)),
       toggle('set-snow', 'snowflake', '#2590a8', 'Nieve de Navidad', snowing(), value => setDevice('snow', value)),
       toggle('set-blood', 'droplet', '#b3202c', 'Sangre en combate', device.blood, value => setDevice('blood', value)),
       toggle('set-particles', 'wand-sparkles', '#a13f9c', 'Partículas y destellos', device.particles, value => setDevice('particles', value)),
-      row('open-dragons', 'flame', '#c4511d', 'Tamaño de dragones y dioses', DRAGONS[device.dragons], dragons),
-      document.fullscreenEnabled ? toggle('set-fullscreen', 'expand', '#55637b', 'Pantalla completa', Boolean(document.fullscreenElement), fullscreen)
-        : row('open-fullscreen', 'expand', '#55637b', 'Pantalla completa', '', () => page('Pantalla completa', h('p', {}, 'Este navegador no deja activarla desde el juego. En iPhone, toca Compartir y elige «Añadir a pantalla de inicio»: al abrirlo desde ahí ocupará toda la pantalla.'))),
-      row('open-quality', 'gem', '#2f7fd6', 'Calidad gráfica', qualityNow(), quality),
-      row('open-theme', 'palette', '#5b6b2f', 'Tema', THEMES[device.theme], theme),
-      row('open-language', 'languages', '#1d7d5a', 'Idioma', LANGUAGES[language], languages)),
-    group('Cuenta',
-      row('open-email', 'mail', '#b8452f', 'Correo de recuperación', '', email),
-      row('open-purchases', 'receipt', '#2c7d3a', 'Mis compras', '', purchases)),
-    group('Ayuda',
-      row('open-report', 'bug', '#b3202c', 'Reportar un problema', '', report),
-      inHome ? row('replay-tutorial', 'graduation-cap', '#2557d6', 'Repetir tutorial', '', () => { closeDialog(); closeSheet(); app.engine.select([]); startTutorial(); }) : null,
-      window.matchMedia('(hover: hover)').matches ? row('open-keys', 'keyboard', '#55637b', 'Atajos de teclado', '', keyboard) : null,
-      row('open-about', 'book-open', '#8a5a1f', 'Acerca del juego', '', about)),
-    links.length ? group('Comunidad', links.map(([key, [name, color]]) => h('a', { class: 'menu-row', href: app.site.community[key], target: '_blank', rel: 'noopener noreferrer', 'data-network': key },
-      tile(`brand-${key}`, color), words(name), icon('chevron-right')))) : null,
-    h('div', { class: 'menu-list' }, h('button', { class: 'menu-row leave', id: 'logout', onclick: leave }, tile('log-out', '#c8321f'), words('Salir'), icon('chevron-right')))], { tone: 'menu' });
+      document.fullscreenEnabled ? toggle('set-fullscreen', 'expand', '#55637b', 'Pantalla completa', Boolean(document.fullscreenElement), fullscreen) : null)),
+    h('div', { class: 'menu-columns' },
+      group('Juego',
+        row('open-volume', 'sliders-horizontal', '#a8622a', 'Volumen', `${account.volume} %`, volume),
+        row('open-quality', 'gem', '#2f7fd6', 'Calidad gráfica', qualityNow(), quality),
+        row('open-dragons', 'flame', '#c4511d', 'Tamaño de dragones y dioses', DRAGONS[device.dragons], dragons),
+        row('open-theme', 'palette', '#5b6b2f', 'Tema', THEMES[device.theme], theme),
+        row('open-language', 'languages', '#1d7d5a', 'Idioma', LANGUAGES[language], languages),
+        document.fullscreenEnabled ? null : row('open-fullscreen', 'expand', '#55637b', 'Pantalla completa', '', () => page('Pantalla completa', h('p', {}, 'Este navegador no deja activarla desde el juego. En iPhone, toca Compartir y elige «Añadir a pantalla de inicio»: al abrirlo desde ahí ocupará toda la pantalla.')))),
+      group('Cuenta',
+        row('open-email', 'mail', '#b8452f', 'Correo de recuperación', '', email),
+        row('open-purchases', 'receipt', '#2c7d3a', 'Mis compras', '', purchases)),
+      group('Ayuda',
+        row('open-report', 'bug', '#b3202c', 'Reportar un problema', 'Puedes adjuntar imágenes', report),
+        inHome ? row('replay-tutorial', 'graduation-cap', '#2557d6', 'Repetir tutorial', '', () => { closeDialog(); closeSheet(); app.engine.select([]); startTutorial(); }) : null,
+        window.matchMedia('(hover: hover)').matches ? row('open-keys', 'keyboard', '#55637b', 'Atajos de teclado', '', keyboard) : null,
+        row('open-about', 'book-open', '#8a5a1f', 'Acerca del juego', '', about)),
+      links.length ? group('Comunidad', links.map(([key, [name, color]]) => h('a', { class: 'menu-row', href: app.site.community[key], target: '_blank', rel: 'noopener noreferrer', 'data-network': key },
+        tile(`brand-${key}`, color), words(name), icon('chevron-right')))) : null),
+    h('button', { class: 'btn quiet leave', id: 'logout', onclick: leave }, icon('log-out'), 'Salir')], { tone: 'wide menu' });
   document.getElementById('dialog-body').scrollTop = returning ? scroll : 0;
 }
 

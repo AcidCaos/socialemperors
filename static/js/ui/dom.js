@@ -2,6 +2,7 @@
 import { sound } from '../core/audio.js';
 import { number, RESOURCE } from '../core/format.js';
 import { calm } from '../core/settings.js';
+import { asset } from '../net/site.js';
 import { PATHS } from './icons.js';
 
 export const $ = id => document.getElementById(id);
@@ -31,13 +32,13 @@ export function hydrate(root = document) {
   for (const node of root.querySelectorAll('i[data-icon]')) node.replaceWith(icon(node.dataset.icon));
 }
 
-export const art = name => h('img', { src: `/assets/html5/ui/${name}.webp`, alt: '', class: 'art' });
+export const art = name => h('img', { src: asset(`/assets/html5/ui/${name}.webp`), alt: '', class: 'art' });
 export const price = (kind, amount, enough = true) => h('span', { class: enough ? 'price' : 'price missing', title: RESOURCE[kind]?.name },
   art(RESOURCE[kind]?.art || 'gold'), number(amount));
 
 // Miniatura del original; si no existe, el primer fotograma del sprite.
 export function thumb(item, size = 96) {
-  if (item.thumb) return h('img', { class: 'thumb', src: item.thumb, alt: '', loading: 'lazy', decoding: 'async', width: size, height: size });
+  if (item.thumb) return h('img', { class: 'thumb', src: asset(item.thumb), alt: '', loading: 'lazy', decoding: 'async', width: size, height: size });
   const canvas = h('canvas', { class: 'thumb', width: 96, height: 96 });
   if (item.sprite) {
     import('../engine/assets.js').then(({ sprite, frameOf }) => sprite(item.sprite).done.then(entry => {

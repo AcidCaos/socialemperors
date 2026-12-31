@@ -67,3 +67,5 @@ body.admin-layout { color-scheme: light; background: #f4f7f5; color: #20342b; fo
 
 .user-menu { max-width: 280px; }
 .user-menu-body { min-width: 220px; }
+
+.report-images{display:flex;flex-wrap:wrap;gap:8px}.report-images img{width:160px;height:110px;object-fit:cover;border-radius:10px;border:1px solid rgba(127,127,127,.35)}

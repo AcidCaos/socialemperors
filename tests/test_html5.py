@@ -1,6 +1,7 @@
 """API del cliente HTML5: cuentas, recursos, reglas de juego y batallas."""
 import json
 import os
+import re
 import stat
 import subprocess
 import sys
@@ -546,7 +547,6 @@ def test_report_reaches_the_admin_panel_escaped(client):
     admin = owner()
     html = admin.http.get('/admin').get_data(as_text=True)
     assert 'No carga &lt;script&gt;' in html and '<script>alert' not in html
-    import re
     for report in re.findall('name="report_id" value="([^"]+)"', html):
         assert admin.http.post('/admin', data={'csrf': admin.csrf, 'action': 'close-report', 'report_id': report}).status_code == 302
     assert 'No carga' not in admin.http.get('/admin').get_data(as_text=True)
@@ -612,7 +612,6 @@ def test_english_catalog(client):
 
 def test_every_server_message_is_translated():
     """Un mensaje nuevo sin traducir se vería en español con el juego en inglés."""
-    import re
     root = os.path.dirname(server.__file__)
     words = open(os.path.join(root, 'static/js/core/english.js'), encoding='utf-8').read()
     keys = {key.replace("\\'", "'") for key in re.findall(r"^  '((?:[^'\\\\]|\\\\.)*)':", words, re.M)}
@@ -636,3 +635,118 @@ def test_updated_server_creates_the_missing_tables(client):
     assert player.post('/api/html5/online').json == {'online': 1}
     assert player.http.get('/api/html5/purchases').status_code == 200
     assert owner().http.get('/admin').status_code == 200
+
+
+# ------------------------------------------------- máquinas, imágenes y GitHub Pages
+
+def build(player, item_id, x=50, y=50, **values):
+    player.edit(lambda save, town: (rich(save, town), town['items'].append([item_id, x, y, 0, 0, 0, [], {}])))
+
+
+def test_units_have_their_original_speed(client):
+    items = {item['id']: item for item in client.get('/api/html5/catalog').json}
+    speeds = [item['velocity'] for item in items.values() if item['type'] == 'u' and item['attack']]
+    assert len(set(speeds)) > 5 and max(speeds) <= 20
+    assert sum(speed > 12 for speed in speeds) < len(speeds) * 0.02
+
+
+def test_time_machine_moves_the_game_forward(player):
+    assert player.do('time_buy', packet=0).status_code in (400, 409)
+    build(player, 1463)
+    player.edit(lambda save, town: town['items'].append([10, 44, 44, 0, int(time.time()), 0, [], {}]))
+    before = rows(player, 10)[-1][4]
+    assert player.do('time_use', packet=1).status_code in (400, 409)
+    bought = player.do('time_buy', packet=1)
+    assert bought.status_code == 200, bought.data
+    assert player.save()['playerInfo']['cash'] == 996
+    game = player.save()
+    assert game['hourglasses'][1] == 1
+    used = player.do('time_use', packet=1)
+    assert used.status_code == 200, used.data
+    assert before - rows(player, 10)[-1][4] >= 3600
+    assert player.save()['hourglasses'][1] == 0
+    assert player.do('time_use', packet=1).status_code in (400, 409)
+    for bad in (-1, 6, '1', None, True):
+        assert player.do('time_buy', packet=bad).status_code in (400, 409)
+
+
+def test_weather_machine_unlocks_a_landscape_once(player):
+    assert player.do('skin', skin=2).status_code in (400, 409)
+    build(player, 373)
+    assert player.do('skin', skin=2).status_code == 200
+    assert player.save()['playerInfo']['cash'] == 980
+    assert player.do('skin', skin=0).status_code == 200
+    assert player.do('skin', skin=2).status_code == 200
+    assert player.save()['playerInfo']['cash'] == 980
+    game = player.save()
+    assert game['skin'] == 2 and set(game['skins']) >= {0, 2}
+    assert player.do('skin', skin=3).status_code in (400, 409)
+
+
+PNG = b'\x89PNG\r\n\x1a\n' + b'0' * 50
+
+
+def send_image(player, report, data=PNG, csrf=None):
+    return player.http.post(f'/api/html5/report/{report}/image', data=data, content_type='image/png', headers={'X-CSRF-Token': csrf or player.csrf})
+
+
+def test_report_images(player):
+    report = player.post('/api/html5/report', {'message': 'Se cierra al entrenar tropas'}).json['id']
+    assert send_image(player, report, csrf='no').status_code == 403
+    assert send_image(player, report, b'<svg onload=alert(1)>').status_code == 400
+    assert send_image(player, report, PNG + b'0' * 900_001).status_code in (400, 413)
+    assert [send_image(player, report).status_code for _ in range(4)] == [200, 200, 200, 409]
+    assert player.http.get('/admin/report-image/1').status_code != 200
+    boss = owner()
+    picture = re.search(r'/admin/report-image/[^"]+', boss.http.get('/admin').get_data(as_text=True)).group()
+    shown = boss.http.get(picture)
+    assert shown.data == PNG and shown.mimetype == 'image/png'
+    other = Player(server.app.test_client()).register()
+    assert other.http.get(picture).status_code == 403
+    assert send_image(other, report).status_code in (400, 404)
+
+
+PAGES = 'https://pnarvaez-code.github.io'
+
+
+def test_playing_from_github_pages_uses_a_signed_header_instead_of_cookies(client):
+    http = server.app.test_client(use_cookies=False)
+    preflight = http.options('/api/html5/register', headers={'Origin': PAGES, 'Access-Control-Request-Method': 'POST'})
+    assert preflight.status_code == 204
+    assert preflight.headers['Access-Control-Allow-Origin'] == PAGES
+    assert 'X-Session' in preflight.headers['Access-Control-Allow-Headers']
+
+    def call(path, body=None, token='', origin=PAGES, csrf=''):
+        headers = {'Origin': origin, 'X-CSRF-Token': csrf, **({'X-Session': token} if token else {})}
+        return http.post(path, json=body, headers=headers) if body is not None else http.get(path, headers=headers)
+
+    start = call('/api/html5/session')
+    assert 'Set-Cookie' not in start.headers
+    name = 'p' + uuid.uuid4().hex[:10]
+    made = call('/api/html5/register', {'username': name, 'password': PASSWORD, 'email': name + '@example.com'}, start.headers['X-Session'], csrf=start.json['csrf'])
+    assert made.status_code == 200, made.data
+    token, csrf = made.headers['X-Session'], made.json['csrf']
+    assert call('/api/game-save', token=token).status_code == 200
+    assert call('/api/game-save').status_code == 401
+    assert call('/api/game-save', token=token[:-3] + 'abc').status_code == 401
+    # Ni otra web ni el resto del servidor aceptan esa cabecera.
+    stranger = call('/api/game-save', token=token, origin='https://otra.github.io')
+    assert stranger.status_code == 401 and 'Access-Control-Allow-Origin' not in stranger.headers
+    assert http.get('/admin', headers={'Origin': PAGES, 'X-Session': token}).status_code != 200
+    assert call('/api/html5/command', {'cmd': 'collect', 'args': {}}, token, csrf='malo').status_code == 403
+    out = call('/api/html5/logout', {}, token, csrf=csrf)
+    assert out.status_code == 200
+
+
+def test_pages_build(tmp_path, monkeypatch):
+    from pathlib import Path
+    from tools import build_pages
+    monkeypatch.setattr(build_pages, 'FOLDERS', (('templates/img', 'img'),))
+    build_pages.build(tmp_path / 'web', 'https://juego.example', '/imperio')
+    page = (tmp_path / 'web' / 'index.html').read_text(encoding='utf-8')
+    assert 'data-api="https://juego.example"' in page and '{{' not in page
+    links = re.findall(r'(?:src|href)="(/imperio/[^"?]+)', page)
+    assert len(links) > 5
+    for link in links:
+        if '/assets/' not in link:
+            assert (tmp_path / 'web' / Path(link).relative_to('/imperio')).is_file(), link

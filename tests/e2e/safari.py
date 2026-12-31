@@ -143,6 +143,7 @@ try:
     playing()
 
     click('#open-settings')
+    click('#open-theme')
     js("document.querySelector('[name=theme][value=dark]').click()")
     click('#dialog-close')
     time.sleep(1)

@@ -1,0 +1,56 @@
+name: GitHub Pages
+
+# Publica la página y los dibujos; las cuentas y partidas siguen en el servidor de Oracle.
+on:
+  push:
+    branches: [feature/html5-modern, main]
+    paths: ['static/**', 'templates/html5.html', 'assets/html5/**', 'tools/build_pages.py', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.site.outputs.ready }}
+    steps:
+      - id: site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/pages" -q .build_type 2>/dev/null)" = workflow ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::GitHub Pages no está activado: Settings → Pages → Source → GitHub Actions."
+          fi
+
+  deploy:
+    needs: check
+    if: needs.check.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            static
+            templates
+            tools
+            assets/html5
+            assets/music
+            assets/buildingthumbs
+      - run: python3 tools/build_pages.py dist --api https://socialempires.duckdns.org --base "/${GITHUB_REPOSITORY#*/}"
+      - uses: actions/upload-pages-artifact@v3
+        with: {path: dist}
+      - id: deployment
+        uses: actions/deploy-pages@v4

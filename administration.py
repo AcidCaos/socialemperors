@@ -74,7 +74,15 @@ def bootstrap_admin():
 
 
 def setup(app):
-    from html5_menu import NETWORKS, close_report, community, mail_settings, open_reports, save_community
+    from html5_menu import NETWORKS, close_report, community, mail_settings, open_reports, save_community, stored_image
+
+    @app.get('/admin/report-image/<image_id>')
+    def admin_report_image(image_id):
+        account = g.get('current_account')
+        if not account or not account['is_admin'] or not is_primary_admin(account):
+            abort(403)
+        image = stored_image(image_id) or abort(404)
+        return image[1], 200, {'Content-Type': image[0], 'Content-Security-Policy': "default-src 'none'; sandbox"}
 
     @app.route('/admin', methods=['GET', 'POST'])
     def admin():

@@ -1,9 +1,14 @@
 #!/usr/bin/env node
 // Prueba de extremo a extremo en navegadores reales, con ratón y toques reales.
 //   node tests/e2e/html5.js [URL] [--shots carpeta] [--browser chromium|chrome|msedge|firefox|webkit]
-//                           [--only partida,batalla,vecinos,aliados,ajustes,menu,memoria,movil,fluidez] [--fps 55] [--serial]
+//                           [--only partida,batalla,vecinos,aliados,ajustes,menu,maquinas,pages,memoria,movil,fluidez] [--fps 55] [--serial]
+// «maquinas» necesita LOCAL_DATABASE_PATH (la base del servidor) y «pages», que el servidor tenga PAGES_ORIGIN=http://localhost:5051.
 // Crea cuentas nuevas: úsalo contra un servidor de pruebas, no contra producción.
 const playwright = require('playwright');
+const { execFileSync } = require('child_process');
+const fs = require('fs');
+const http = require('http');
+const path = require('path');
 const args = process.argv.slice(2);
 const option = (name, fallback) => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : fallback);
 const base = args[0] && !args[0].startsWith('--') ? args[0] : 'http://127.0.0.1:5050';
@@ -39,10 +44,10 @@ class Tester {
   state(run, value) { return this.page.evaluate(run, value); }
   until(run, value, timeout = 25000) { return this.page.waitForFunction(run, value, { timeout, polling: 100 }); }
 
-  async register(path = '/play.html', { tutorial = false } = {}) {
+  async register(path = '/play.html', { tutorial = false, origin = base } = {}) {
     const { page } = this;
     this.user = `e2e${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
-    await page.goto(base + path);
+    await page.goto(origin + path);
     await page.locator('#tab-register').click();
     await page.fill('#username', this.user);
     await page.fill('#email', `${this.user}@example.com`);
@@ -403,6 +408,101 @@ const flows = {
     await t.context.close();
   },
 
+  async maquinas(browser) {
+    const t = await Tester.open(browser, 'maquinas');
+    const { page } = t;
+    await t.register();
+    execFileSync(process.env.PYTHON || 'python3', [path.join(__dirname, 'grant.py'), t.user]);
+    await page.reload();
+    await t.playing();
+    // Doble clic sobre un soldado: se eligen los compañeros cercanos del mismo oficio.
+    const id = await t.state(() => {
+      const units = window.socialEmpires.engine.world.entities.filter(entity => entity.unit && entity.side === 0);
+      const counts = units.map(unit => [units.filter(other => other.id === unit.id).length, unit.id]);
+      return counts.sort((a, b) => b[0] - a[0])[0][1];
+    });
+    const spot = await t.point({ id });
+    await t.until(({ x, y }) => window.socialEmpires.engine.pick(x, y)?.unit, spot); // Su dibujo ya se ha cargado.
+    await page.mouse.dblclick(spot.x, spot.y);
+    const chosen = await t.state(() => [...window.socialEmpires.engine.selection].map(entity => entity.id));
+    check(chosen.length > 1, `el doble clic elige ${chosen.length} unidades cercanas`);
+    await page.keyboard.press('Escape');
+    await t.click({ id: 1463 });
+    await page.locator('[data-action="menu"]').click();
+    await page.locator('#hourglasses').waitFor();
+    check(await page.locator('#hourglasses .tile-card').count() === 6, 'la máquina del tiempo ofrece sus seis relojes');
+    await page.locator('[data-buy="1"]').click();
+    await page.locator('[data-use="1"]:enabled').waitFor();
+    await t.shot('20-maquina-del-tiempo');
+    // Una cola de entrenamiento del ayuntamiento debe acabar gracias al viaje.
+    const workers = () => t.state(() => window.socialEmpires.engine.world.entities.filter(entity => entity.id === 500).length);
+    await page.locator('#dialog-close').click();
+    const before = await workers();
+    await t.click({ id: 26 });
+    await page.locator('[data-action="train"]').click();
+    await t.until(() => window.socialEmpires.engine.world.entities.find(entity => entity.id === 26).row[7].queue?.length === 1);
+    await t.click({ id: 1463 });
+    await page.locator('[data-action="menu"]').click();
+    await page.locator('[data-use="1"]').click();
+    await page.locator('#travel').waitFor();
+    await page.waitForTimeout(700);
+    await t.shot('21-viaje');
+    await page.locator('#travel').waitFor({ state: 'detached' });
+    await t.until(count => window.socialEmpires.engine.world.entities.filter(entity => entity.id === 500).length > count, before, 5000);
+    check(true, 'viajar una hora termina al instante el entrenamiento');
+    await t.click({ id: 373 });
+    await page.locator('[data-action="menu"]').click();
+    await page.locator('[data-skin="1"]').click();
+    await page.locator('[data-skin="1"][aria-pressed="true"]').waitFor();
+    check(await t.state(() => window.socialEmpires.engine.world.skin) === 1, 'la máquina del clima cambia el paisaje');
+    await page.locator('#dialog-close').click();
+    await t.shot('22-desierto');
+    await page.reload();
+    await t.playing();
+    check(await t.state(() => window.socialEmpires.engine.world.skin) === 1, 'el paisaje se conserva al volver');
+    await t.context.close();
+  },
+
+  // Como en GitHub Pages: la web en un sitio y las partidas en otro, sin cookies.
+  async pages(browser) {
+    const root = path.join(__dirname, '../../build', `pages-${process.pid}`);
+    execFileSync(process.env.PYTHON || 'python3', [path.join(__dirname, '../../tools/build_pages.py'), root, '--api', new URL(base).origin, '--base', '/socialempires']);
+    const kinds = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.mp3': 'audio/mpeg' };
+    const site = http.createServer((request, response) => {
+      const name = decodeURIComponent(new URL(request.url, 'http://x').pathname).replace(/^\/socialempires/, '');
+      const file = path.join(root, name.endsWith('/') ? `${name}index.html` : name);
+      if (!request.url.startsWith('/socialempires/') || !file.startsWith(root) || !fs.existsSync(file)) { response.writeHead(404).end(); return; }
+      response.writeHead(200, { 'Content-Type': kinds[path.extname(file)] || 'application/octet-stream' });
+      fs.createReadStream(file).pipe(response);
+    });
+    await new Promise(resolve => { site.listen(5051, 'localhost', resolve); });
+    try {
+      const t = await Tester.open(browser, 'pages');
+      const { page } = t;
+      const strays = [];
+      page.on('request', request => { const url = new URL(request.url()); if (url.origin === new URL(base).origin && !url.pathname.startsWith('/api/')) strays.push(url.pathname); });
+      await t.register('', { origin: 'http://localhost:5051/socialempires/' });
+      check((await t.context.cookies()).length === 0, 'desde otra web se juega sin cookies');
+      await t.buy(10, 'Aldea', { x: 48, y: 57 });
+      check(await t.count(10) === 1, 'desde otra web se construye y se guarda');
+      await page.reload();
+      await t.playing();
+      check(await t.count(10) === 1, 'la sesión y la partida siguen al recargar');
+      check(!strays.length, `los dibujos salen de la propia web ${strays.slice(0, 3)}`);
+      await page.locator('#open-settings').click();
+      await page.locator('#logout').click();
+      await page.locator('#confirm').click();
+      await t.until(() => document.body.dataset.view === 'auth');
+      await page.reload();
+      await t.until(() => document.body.dataset.view === 'auth');
+      check(true, 'salir cierra la sesión también allí');
+      await t.context.close();
+    } finally {
+      site.close();
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  },
+
   async menu(browser) {
     const t = await Tester.open(browser, 'menu', { viewport: { width: 1100, height: 760 } });
     const { page } = t;
@@ -436,9 +536,25 @@ const flows = {
     check(true, 'el correo de recuperación se cambia');
     await page.locator('#open-report').click();
     await page.fill('#report-text', 'Prueba automática del formulario.');
+    await page.setInputFiles('#attach-files', path.join(__dirname, '../../assets/images_new/CESPED.jpg'));
+    await page.locator('#attach-capture').click();
+    await page.locator('.shots figure').nth(1).waitFor();
+    // Pegar una captura con Ctrl+V.
+    await t.state(async () => {
+      const blob = await (await fetch('/assets/html5/ui/time0.webp')).blob();
+      const data = new DataTransfer();
+      data.items.add(new File([blob], 'captura.webp', { type: 'image/webp' }));
+      document.getElementById('report-text').dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }));
+    });
+    // Firefox y Safari no dejan simular el portapapeles; allí quedan las dos anteriores.
+    if (browserName !== 'firefox' && browserName !== 'webkit') await page.locator('.shots figure').nth(2).waitFor();
+    const images = await page.locator('.shots figure').count();
+    let sent = 0;
+    page.on('response', response => { if (/report\/.+\/image$/.test(response.url()) && response.ok()) sent += 1; });
+    await t.shot('19-reporte');
     await page.locator('#dialog-body .btn').click();
     await page.locator('.toast', { hasText: 'recibido tu reporte' }).waitFor();
-    check(true, 'el reporte llega al servidor');
+    check(sent === images && images >= 2, `el reporte llega al servidor con ${images} imágenes`);
     await page.locator('#open-purchases').click();
     await page.locator('#dialog-body .odds').waitFor();
     await page.locator('#dialog-back').click();

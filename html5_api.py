@@ -223,6 +223,9 @@ def catalog_items(language='es'):
     thumbs = {name for name in os.listdir(os.path.join(ASSETS_DIR, 'buildingthumbs'))}
     sprites = {name[:-5] for name in os.listdir(SPRITES) if name.endswith('.json')} if os.path.isdir(SPRITES) else set()
     detailed = {name[:-5] for name in os.listdir(DETAILED) if name.endswith('.json')} if os.path.isdir(DETAILED) else set()
+    # El catálogo de 2012 modificado pone a todos la misma velocidad: aquí se usa la de cada uno en el juego original.
+    with open(os.path.join(BASE_DIR, 'config', 'original_speeds.json'), encoding='utf-8') as source:
+        speeds = json.load(source)
     result = []
     for item in get_game_config()['items']:
         image = item['img_name']
@@ -231,6 +234,9 @@ def catalog_items(language='es'):
                  'groups': item.get('groups', ''), 'flying': item.get('flying') == '1',
                  'activation': float(item.get('activation') or 0)}
         entry.update({name: rules.num(item.get(name)) for name in INTEGERS})
+        entry['velocity'] = speeds.get(item['id'], entry['velocity'])
+        if entry['id'] in rules.MACHINES:
+            entry['in_store'] = 1
         if item['type'] != 'u':
             entry['width'], entry['height'] = rules.size_of(entry['id'])
         entry['thumb'] = f'/assets/buildingthumbs/{image}.jpg' if image + '.jpg' in thumbs else None
@@ -272,6 +278,7 @@ def client_config(language='es'):
                            for key, value in config['categories'].items() if value.get('name')],
             'exchange': [rules.num(values['EXCHANGE_CASH']), rules.num(values['EXCHANGE_GOLD'])],
             'enemies': sorted(rules.ENEMY_PATROL_IDS), 'townHalls': sorted(rules.TOWN_HALLS),
+            'timePackets': rules.time_packets(), 'skins': rules.SKINS, 'skinCost': rules.num(values['COST_UNLOCK_SKIN']),
             'trees': sorted(rules.TREES), 'stones': sorted(rules.STONES), 'golds': sorted(rules.GOLDS),
             'maxQueue': rules.MAX_QUEUE, 'sellRatio': rules.SELL_RATIO, 'treeWood': rules.TREE_WOOD}
 
@@ -293,7 +300,8 @@ def game_payload(game):
     names = player.get('map_names') or ['Mi imperio']
     name = names[game.town_index] if game.town_index < len(names) else names[0]
     return {'resources': game.resources(), 'stored': game.stored(), 'market': rules.market_prices(game),
-            'objective': rules.objective(game), 'name': name,
+            'objective': rules.objective(game), 'name': name, 'hourglasses': rules.hourglasses(game),
+            'skin': rules.num(game.town.get('skin')), 'skins': rules.skins_owned(game),
             'expansionPrice': [rules.num(rules.expansion_price(game.town)[key]) for key in ('coins', 'cash')]}
 
 

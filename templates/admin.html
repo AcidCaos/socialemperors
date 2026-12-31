@@ -151,7 +151,7 @@
     </section>
     <section class="dashboard-card" id="reports">
         <div class="card-heading"><div><p class="eyebrow">AYUDA</p><h2>Reportes de jugadores</h2></div></div>
-        {% if reports %}<ul class="incident-list">{% for report in reports %}<li><span class="incident-icon">!</span><div><strong>{{ report.username }}</strong><p style="white-space:pre-wrap">{{ report.message }}</p><p><code>{{ report.detail }}</code></p>
+        {% if reports %}<ul class="incident-list">{% for report in reports %}<li><span class="incident-icon">!</span><div><strong>{{ report.username }}</strong><p style="white-space:pre-wrap">{{ report.message }}</p><p><code>{{ report.detail }}</code></p>{% if report.images %}<p class="report-images">{% for image in report.images %}<a href="/admin/report-image/{{ image }}" target="_blank" rel="noopener"><img src="/admin/report-image/{{ image }}" alt="Imagen {{ loop.index }} de {{ report.username }}" loading="lazy"></a>{% endfor %}</p>{% endif %}
             <form method="post"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="close-report"><input type="hidden" name="report_id" value="{{ report.id }}"><button type="submit" class="admin-button">Marcar como resuelto</button></form></div><time data-epoch="{{ report.at }}">{{ report.at }}</time></li>{% endfor %}</ul>{% else %}<p class="empty-incidents">Nadie ha reportado problemas pendientes.</p>{% endif %}
     </section>
     <section class="dashboard-card" id="community">
