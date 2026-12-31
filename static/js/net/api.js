@@ -26,7 +26,7 @@ async function request(path, body, { retries = 2, keepalive = false } = {}) {
     options.headers['Content-Type'] = body instanceof Blob ? body.type : 'application/json';
     options.headers['X-CSRF-Token'] = state.csrf;
     if (state.generation !== null) options.headers['X-Game-Generation'] = String(state.generation);
-    options.body = body instanceof Blob ? body : JSON.stringify(body);
+    options.body = body instanceof Blob ? await body.arrayBuffer() : JSON.stringify(body);
   }
   const signed = token();
   if (signed) options.headers['X-Session'] = signed;

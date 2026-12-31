@@ -143,6 +143,13 @@ try:
     playing()
 
     click('#open-settings')
+    click('#open-report')
+    js("document.getElementById('report-text').value = 'Prueba automática en Safari.'")
+    click('#attach-capture')
+    WebDriverWait(driver, 10).until(lambda _: js("return document.querySelectorAll('.shots figure').length") == 1)
+    js("document.querySelector('#dialog-body form').requestSubmit()")
+    WebDriverWait(driver, 10).until(lambda _: js("return document.body.textContent.includes('recibido tu reporte')"))
+    check(js("return document.body.textContent.includes('¡Gracias! Hemos recibido')"), 'el reporte se envía con la captura del juego')
     click('#open-theme')
     js("document.querySelector('[name=theme][value=dark]').click()")
     click('#dialog-close')

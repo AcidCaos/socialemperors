@@ -550,10 +550,16 @@ const flows = {
     if (browserName !== 'firefox' && browserName !== 'webkit') await page.locator('.shots figure').nth(2).waitFor();
     const images = await page.locator('.shots figure').count();
     let sent = 0;
-    page.on('response', response => { if (/report\/.+\/image$/.test(response.url()) && response.ok()) sent += 1; });
+    const answers = [];
+    page.on('response', response => { if (/report\/.+\/image$/.test(response.url())) { answers.push(response.status()); if (response.ok()) sent += 1; } });
+    page.on('requestfailed', request => { if (/image$/.test(request.url())) answers.push(request.failure().errorText); });
     await t.shot('19-reporte');
     await page.locator('#dialog-body .btn').click();
-    await page.locator('.toast', { hasText: 'recibido tu reporte' }).waitFor();
+    const thanks = page.locator('.toast', { hasText: 'recibido tu reporte' });
+    await thanks.waitFor();
+    // El aviso del juego distingue si faltó alguna imagen; el navegador puede contar la respuesta algo después.
+    check(await thanks.textContent().then(text => text.includes('¡Gracias!')), `el servidor acepta todas las imágenes ${answers}`);
+    for (let wait = 0; sent < images && wait < 20; wait += 1) await page.waitForTimeout(100);
     check(sent === images && images >= 2, `el reporte llega al servidor con ${images} imágenes`);
     await page.locator('#open-purchases').click();
     await page.locator('#dialog-body .odds').waitFor();
