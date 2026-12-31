@@ -20,7 +20,8 @@ async function shrink(source, width, height) {
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(width * scale));
     canvas.height = Math.max(1, Math.round(height * scale));
-    const g = canvas.getContext('2d');
+    // En memoria normal: algún Safari no puede leer lo que pinta la tarjeta gráfica.
+    const g = canvas.getContext('2d', { willReadFrequently: true });
     g.fillStyle = '#fff';
     g.fillRect(0, 0, canvas.width, canvas.height);
     g.drawImage(source, 0, 0, canvas.width, canvas.height);
