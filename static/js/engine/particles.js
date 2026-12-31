@@ -8,6 +8,7 @@ const KINDS = {
   rock: { colors: ['#b9bec7', '#8d95a3', '#dfe3ea'], gravity: 680, life: 0.6, size: 6, speed: 190 },
   gold: { colors: ['#ffd34d', '#ffb21a', '#fff0b0'], gravity: 520, life: 0.8, size: 6, speed: 210 },
   spark: { colors: ['#ffffff', '#ffe9a3'], gravity: 260, life: 0.32, size: 4, speed: 230 },
+  blood: { colors: ['#c3202b', '#9c1420', '#e23a3f'], gravity: 620, life: 0.5, size: 5, speed: 170 },
   shine: { colors: ['#ffffff', '#ffe27a', '#9fc4ff'], gravity: -50, life: 0.9, size: 5, speed: 90, star: true },
   party: { colors: ['#2f6bff', '#ffc531', '#ff5c5c', '#35c46b', '#ffffff'], gravity: 420, life: 1.7, size: 9, speed: 430 },
 };

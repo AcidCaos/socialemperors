@@ -74,7 +74,8 @@ const SEA = 5;
 let ground = null; // El suelo solo se redibuja al cambiar de mapa o comprar terreno.
 
 function paintGround(world, canvas, at) {
-  const key = `${world.expansions?.size}`;
+  const skin = app.engine.landOf(world);
+  const key = `${world.expansions?.size}:${skin}`;
   if (ground?.world === world && ground.key === key) return ground.canvas;
   const layer = document.createElement('canvas');
   layer.width = canvas.width;
@@ -83,7 +84,7 @@ function paintGround(world, canvas, at) {
   for (let land = 1; land <= world.columns ** 2; land += 1) {
     const column = (land - 1) % world.columns * BIG;
     const row = Math.floor((land - 1) / world.columns) * BIG;
-    g.fillStyle = world.tiles?.[land - 1] === SEA ? '#2c84b0' : !world.expansions || world.expansions.has(land) ? (LAND[world.skin] || LAND[0])[1] : '#4a7a33';
+    g.fillStyle = world.tiles?.[land - 1] === SEA ? '#2c84b0' : !world.expansions || world.expansions.has(land) ? (LAND[skin] || LAND[0])[1] : skin === 2 ? '#93aab8' : '#4a7a33';
     g.beginPath();
     g.moveTo(...at(column, row));
     g.lineTo(...at(column + BIG, row));

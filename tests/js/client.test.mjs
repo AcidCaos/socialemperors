@@ -7,6 +7,9 @@ import { fileURLToPath } from 'node:url';
 import { clock, number, short } from '../../static/js/core/format.js';
 import { Camera } from '../../static/js/engine/camera.js';
 import { Particles } from '../../static/js/engine/particles.js';
+import { dayCycle, isChristmas, weatherAt } from '../../static/js/engine/sky.js';
+import { tr, useWords } from '../../static/js/core/i18n.js';
+import { WORDS } from '../../static/js/core/english.js';
 import { toTile, toWorld, World } from '../../static/js/engine/world.js';
 import { Battle, Simulation } from '../../static/js/game/combat.js';
 import * as eco from '../../static/js/game/economy.js';
@@ -205,5 +208,42 @@ describe('módulos', () => {
         }
       }
     }
+  });
+});
+
+describe('cielo', () => {
+  it('el día pasa a la noche sin saltos y vuelve a empezar', () => {
+    let last = dayCycle(0).night;
+    let darkest = 0;
+    for (let time = 0; time <= 16 * 60000; time += 500) {
+      const { night, warm } = dayCycle(time);
+      assert.ok(Math.abs(night - last) < 0.02 && night >= 0 && night <= 1 && warm >= -1e-9 && warm <= 1);
+      last = night;
+      darkest = Math.max(darkest, night);
+    }
+    assert.equal(darkest, 1);
+    assert.equal(dayCycle(16 * 60000).night, 0);
+  });
+  it('el clima varía y es igual para todos a la misma hora', () => {
+    const start = Date.UTC(2026, 11, 31);
+    const spells = Array.from({ length: 200 }, (_, index) => weatherAt(start + index * 300000));
+    assert.deepEqual(new Set(spells), new Set(['clear', 'clouds', 'rain']));
+    assert.equal(weatherAt(start + 1000), spells[0]);
+  });
+  it('la nieve llega en diciembre y se va tras Reyes', () => {
+    assert.deepEqual([[11, 1], [0, 6], [0, 7], [6, 1]].map(([month, day]) => isChristmas(new Date(2026, month, day))), [true, true, false, false]);
+  });
+});
+
+describe('inglés', () => {
+  it('cada traducción usa los mismos huecos que su original', () => {
+    for (const [from, to] of Object.entries(WORDS)) {
+      const holes = from.split('{}').length - 1;
+      assert.deepEqual([...new Set(to.match(/\{\d\}/g) || [])].sort(), Array.from({ length: holes }, (_, index) => `{${index}}`), from);
+    }
+  });
+  it('en español no se toca nada', () => {
+    useWords(WORDS);
+    assert.equal(tr('Construir'), 'Construir');
   });
 });

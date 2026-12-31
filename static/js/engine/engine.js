@@ -1,13 +1,20 @@
 // Motor: bucle, dibujo en Canvas 2D y selección. No sabe de reglas ni de red.
+import { tr } from '../core/i18n.js';
 import { ANIM, art, detail, frameOf, picture, sprite, tick, unitState } from './assets.js';
 import { Camera } from './camera.js';
 import { Input } from './input.js';
 import { Particles } from './particles.js';
+import { Sky } from './sky.js';
 import { BIG, Entity, TILE_X, TILE_Y, toTile, toWorld } from './world.js';
 
 export const LAND = [['terreno', '#76c138'], ['terrenodesierto', '#f4cf6a'], ['terrenohielo', '#eef9fc'], ['terrenomar2', '#1dc2f3'],
   ['terrenomineral', '#983f18'], ['terrenoselva', '#3e8f09'], ['terrenonubes', '#ecf2f9']];
 const SEA = '#1d6f93';
+const ICE = 2;
+// Dragones adultos, dioses y titanes: su tamaño en pantalla se puede elegir.
+const GIANT = /\b(dragon|god|colossus)\b/;
+export const GIANT_SIZE = { small: 0.7, original: 1, large: 1.35 };
+const QUALITY = { low: 0.75, medium: 1 };
 const FONT = '"Inter Variable", system-ui, sans-serif';
 
 // En algunos edificios los fotogramas no son una animación sino variantes:
@@ -51,7 +58,10 @@ export class Engine {
     this.box = null;
     this.hover = null;
     this.night = 0;
-    this.nightGoal = 0;
+    this.sky = new Sky();
+    this.lights = true;
+    this.giants = 1;
+    this.mode = 'auto';
     this.handlers = {};
     this.visible = [];
     this.stats = { fps: 60, frame: 0 };
@@ -67,6 +77,20 @@ export class Engine {
     this.loop = this.loop.bind(this);
     requestAnimationFrame(this.loop);
   }
+
+  // auto se adapta al equipo; las demás se respetan aunque vaya más lento.
+  setQuality(mode) {
+    if (this.mode === mode) return;
+    this.mode = mode;
+    this.quality = Math.min(QUALITY[mode] || this.maxQuality, this.maxQuality);
+    this.sky.density = mode === 'low' ? 0.4 : 1;
+    this.slow = 0;
+    this.resize();
+  }
+  get level() { return this.quality >= Math.min(1.5, this.maxQuality) ? 'high' : this.quality >= 1 ? 'medium' : 'low'; }
+
+  // Con la nieve de Navidad los prados se ven nevados, sin tocar la partida.
+  landOf(world) { return world.skin === 0 && this.sky.snow ? ICE : world.skin; }
 
   // Un manejador por evento: los pone la escena activa y se van con ella.
   bind(handlers) { this.handlers = handlers; }
@@ -121,7 +145,7 @@ export class Engine {
       this.stats.fps += (1000 / Math.max(1, elapsed) - this.stats.fps) * 0.05;
       // En equipos lentos se baja la resolución antes que la fluidez.
       this.slow = Math.max(0, this.slow + (elapsed > 21 ? 1 : -0.5));
-      if (this.slow > 80 && this.quality > 0.75) {
+      if (this.mode === 'auto' && this.slow > 80 && this.quality > 0.75) {
         this.quality = Math.max(0.75, this.quality - 0.35);
         this.slow = 0;
         this.resize();
@@ -134,7 +158,7 @@ export class Engine {
     this.emit('update', seconds, this.now);
     if (!this.world) return;
     this.resolveHover();
-    this.night += (this.nightGoal - this.night) * Math.min(1, seconds * 3);
+    this.night += (this.sky.update(seconds) - this.night) * Math.min(1, seconds * 3);
     this.draw(seconds);
     tick(this.now);
     this.stats.frame += 1;
@@ -154,7 +178,7 @@ export class Engine {
     const { context: g, world, camera, now, quality } = this;
     const zoom = camera.zoom * quality;
     g.setTransform(1, 0, 0, 1, 0, 0);
-    g.fillStyle = world.tiles ? SEA : '#2d5420';
+    g.fillStyle = world.tiles ? SEA : this.landOf(world) === ICE ? '#7f97a8' : '#2d5420';
     g.fillRect(0, 0, this.canvas.width, this.canvas.height);
     const matrix = [zoom, 0, 0, zoom, this.canvas.width / 2 - camera.x * zoom, this.canvas.height / 2 - camera.y * zoom];
     g.setTransform(...matrix);
@@ -162,6 +186,7 @@ export class Engine {
     const from = this.toWorld(0, 0);
     const to = this.toWorld(this.width, this.height);
     this.view = { left: from.x, top: from.y, right: to.x, bottom: to.y };
+    this.snowy = this.sky.snow && this.landOf(world) === ICE;
     this.drawLand(g);
     this.cull();
 
@@ -171,10 +196,14 @@ export class Engine {
       else if (entity === this.hover) this.drawFootprint(g, entity, entity.side === 1 ? '#ff6a4d' : '#ffffff', 0.5);
     }
     for (const entity of visible) if (entity !== this.ghost?.moving) this.drawEntity(g, entity, now);
-    if (this.night > 0.01) this.drawNight(g, matrix);
+    this.sky.drawClouds(g, this.view, now);
+    if (this.night > 0.01 || this.sky.warm > 0.01 || this.snowy) this.drawNight(g, matrix);
     if (this.ghost) this.drawGhost(g);
     for (const effect of world.effects) effect.draw(g, now);
     this.particles.draw(g, seconds);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    this.sky.drawFalling(g, this.width, this.height, quality, camera, now, this.snowy);
+    g.setTransform(...matrix);
     for (const entity of visible) this.drawStatus(g, entity, seconds);
     this.emit('overlay', g, now);
     if (this.box) this.drawBox(g);
@@ -198,7 +227,7 @@ export class Engine {
 
   drawLand(g) {
     const { world, view } = this;
-    const [name] = LAND[world.skin] || LAND[0];
+    const [name, color] = LAND[this.landOf(world)] || LAND[0];
     const land = sprite(`/assets/html5/sprites/${name}`);
     if (world.tiles) this.sealSeams(g);
     for (let row = 0; row < world.columns; row += 1) {
@@ -209,7 +238,7 @@ export class Engine {
         const mine = !world.expansions || world.expansions.has(number);
         if (!land.ready) {
           this.diamond(g, point.x, point.y, BIG, BIG);
-          g.fillStyle = mine ? '#76c138' : '#5f9a30';
+          g.fillStyle = mine ? color : '#5f9a30';
           g.fill();
           continue;
         }
@@ -252,7 +281,7 @@ export class Engine {
       }
       world.seams = seams;
     }
-    [, g.strokeStyle] = LAND[world.skin] || LAND[0];
+    [, g.strokeStyle] = LAND[this.landOf(world)] || LAND[0];
     g.lineWidth = 28;
     g.stroke(world.seams);
   }
@@ -296,17 +325,18 @@ export class Engine {
       const state = unitState(image, entity.anim, entity.direction);
       picked = frameOf(image, state, now - entity.animAt, entity.anim !== ANIM.DIE);
       // De cerca se usa el atlas en alta definición, si trae esa animación.
-      const fine = item.hd && this.camera.zoom * this.quality > image.scale ? detail(item.hd) : null;
+      const fine = item.hd && this.mode !== 'low' && this.camera.zoom * this.quality > image.scale ? detail(item.hd) : null;
       if (fine && state < fine.meta.states.length) {
         const better = frameOf(fine, state, now - entity.animAt);
         if (better.frame) { picked = better; image = fine; }
       }
       if (!picked.frame) return null;
       const [, , w, h, ox, oy] = picked.frame;
-      return { image, frame: picked.frame, x: ox, y: oy, w: w / image.scale, h: h / image.scale, mirror: entity.mirror };
+      const size = (item.giant ??= GIANT.test(item.groups || '')) ? this.giants : 1;
+      return { image, frame: picked.frame, x: ox * size, y: oy * size, w: w / image.scale * size, h: h / image.scale * size, mirror: entity.mirror };
     }
     const state = Math.min(entity.row[3] || 0, image.meta.states.length - 1);
-    picked = staticFrame(image, state, entity, this.world.skin) || frameOf(image, state, now + entity.uid * 0.37);
+    picked = staticFrame(image, state, entity, this.landOf(this.world)) || frameOf(image, state, now + entity.uid * 0.37);
     if (!picked.frame) return null;
     const [, , w, h, ox, oy] = picked.frame;
     return { image, frame: picked.frame, x: ox - Math.trunc(picked.box[0] / 2), y: oy - picked.box[1], w: w / image.scale, h: h / image.scale, mirror: 1 };
@@ -356,12 +386,16 @@ export class Engine {
     g.setTransform(1, 0, 0, 1, 0, 0);
     // Multiplicar conserva el dibujo y solo lo enfría, como luz de luna.
     g.globalCompositeOperation = 'multiply';
-    g.globalAlpha = this.night;
-    g.fillStyle = '#7a8fd8';
-    g.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    // La nieve se atenúa un poco: si no, deslumbra y los copos no se distinguen.
+    for (const [amount, color] of [[this.snowy ? 0.75 : 0, '#bccde2'], [this.night, '#7a8fd8'], [this.sky.warm * 0.7, '#ffb27c']]) {
+      if (amount < 0.01) continue;
+      g.globalAlpha = amount;
+      g.fillStyle = color;
+      g.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    }
     g.setTransform(...matrix);
     g.globalCompositeOperation = 'lighter';
-    for (const entity of this.visible) {
+    if (this.lights) for (const entity of this.visible) {
       if (entity.unit || !entity.item.lit) continue;
       const size = 90 + 62 * Math.max(entity.width, entity.height);
       g.globalAlpha = this.night * (0.42 + Math.sin(this.now * 2 + entity.uid) * 0.04);
@@ -472,7 +506,8 @@ export class Engine {
     g.strokeRect(from.x, from.y, to.x - from.x, to.y - from.y);
   }
 
-  label(g, text, x, y, size = 24, color = '#ffffff') {
+  label(g, words, x, y, size = 24, color = '#ffffff') {
+    const text = tr(words);
     g.font = `800 ${size}px ${FONT}`;
     g.textAlign = 'center';
     g.lineJoin = 'round';

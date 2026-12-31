@@ -89,6 +89,17 @@ sudo safaridriver --enable && pip install selenium && python tests/e2e/safari.py
 
 `.github/workflows/html5.yml` ejecuta todo en cada push. Sus máquinas no tienen tarjeta gráfica, así que allí el mínimo es de 20 FPS y solo detecta bloqueos.
 
+## Menú
+
+El botón «Menú» reúne sonido, juego, cuenta, ayuda y comunidad (`static/js/ui/settings.js`; servicios en `html5_menu.py`).
+
+- **Clima, ciclo, luces, nieve, sangre, tamaño, calidad, tema e idioma** se guardan en cada dispositivo; el sonido, en la cuenta. El cielo (`engine/sky.js`) sale de la hora: un día dura 16 minutos. La nieve se activa sola del 1 de diciembre al 6 de enero, salvo que el jugador elija.
+- **En línea:** jugadores con el juego visible en los últimos 150 segundos.
+- **Mis compras:** gasto de cash desde que existe esta versión.
+- **Comunidad y reportes:** se gestionan en `/admin`. Las redes sin enlace no se muestran.
+- **Recuperar contraseña:** `python3 tools/configurar_correo.py` en el servidor pide los datos SMTP, prueba el envío y los guarda en `saves/correo.json`.
+- **Inglés:** `core/english.js`. Las pruebas fallan si queda un texto sin traducir.
+
 ## Personajes en alta definición
 
 `assets/html5/hd` contiene una segunda versión, más nítida, de 580 personajes (reposo y marcha). El cliente la carga después de la normal, solo si el zoom la aprovecha y dentro de un límite de memoria (240 MB en escritorio, 56 MB en pantallas táctiles). La genera `tools/build_html5_hd.py`.

@@ -23,7 +23,7 @@ const visit = {
       update: seconds => { timer += seconds; if (timer > 0.25) { timer = 0; drawMinimap(); } },
     });
     engine.show(this.world, anchorOf(this.world), defaultZoom());
-    sceneBar(h('strong', {}, data.name), h('span', { class: 'stat' }, `Nivel ${data.level}`),
+    sceneBar(h('strong', { 'data-raw': true }, data.name), h('span', { class: 'stat' }, `Nivel ${data.level}`),
       data.enemies.length ? h('button', { class: 'btn small danger', id: 'attack-village', onclick: () => openSquad(`Atacar a ${data.name}`, { village: data.pid }, data.enemies) }, icon('swords'), 'Atacar', price('g', data.gold)) : null,
       h('button', { class: 'btn small', id: 'leave', onclick: () => go('home', { center: true }, { text: 'Volviendo a casa…' }) }, icon('arrow-left'), 'Volver'));
   },

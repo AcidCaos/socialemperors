@@ -1,18 +1,20 @@
 // Arranque del cliente: crea el motor, conecta la barra de herramientas y entra.
 import { app, failed, go, veil } from './core/app.js';
 import { playMusic } from './core/audio.js';
-import { isDark, onChange, particlesOn } from './core/settings.js';
+import { speak } from './core/i18n.js';
+import { calm, device, isDark, onChange, particlesOn, snowing } from './core/settings.js';
 import { memory, progress } from './engine/assets.js';
-import { Engine } from './engine/engine.js';
+import { Engine, GIANT_SIZE } from './engine/engine.js';
 import * as eco from './game/economy.js';
 import * as api from './net/api.js';
-import { setupAuth, startSession } from './scenes/auth.js';
+import { resetPassword, setupAuth, startSession } from './scenes/auth.js';
 import { openBattles } from './scenes/battle.js';
 import { home } from './scenes/home.js';
 import { travel } from './scenes/visit.js';
 import { openAllies } from './ui/allies.js';
 import { $, closeSheet, dialogOpen, setupOverlays, sheetOpen, toast } from './ui/dom.js';
 import { setupMinimap } from './ui/hud.js';
+import { setupOnline } from './ui/online.js';
 import { openSettings } from './ui/settings.js';
 import { advance } from './ui/tutorial.js';
 
@@ -20,14 +22,21 @@ setupOverlays();
 app.engine = new Engine($('map'));
 setupMinimap();
 setupAuth();
+setupOnline();
 
 const applySettings = () => {
-  app.engine.nightGoal = isDark() ? 1 : 0;
-  app.engine.particles.enabled = particlesOn();
+  const { engine } = app;
+  const { sky } = engine;
+  // Sin ciclo, el mapa acompaña al tema: de noche si los paneles son oscuros.
+  Object.assign(sky, { weather: device.weather, cycle: device.dayNight, snow: snowing(), fixedNight: isDark() ? 1 : 0, still: calm.matches });
+  engine.lights = device.lights;
+  engine.giants = GIANT_SIZE[device.dragons] || 1;
+  engine.setQuality(device.quality);
+  engine.particles.enabled = particlesOn();
 };
 onChange(applySettings);
 applySettings();
-app.engine.night = app.engine.nightGoal;
+app.engine.night = app.engine.sky.update(0);
 
 app.boxTool = on => {
   app.engine.boxTool = on;
@@ -73,9 +82,16 @@ document.addEventListener('visibilitychange', () => {
 async function boot() {
   veil('Conectando…', 0.1);
   try {
-    const session = await api.session();
+    await speak(device.language);
+    const [session, site] = await Promise.all([api.session(), api.site()]);
+    app.site = site;
     startSession(session);
-    if (session.authenticated) await go('home', {}, { text: 'Cargando tu imperio…' });
+    const token = window.location.hash.match(/^#recuperar=(.+)$/)?.[1];
+    if (token) {
+      window.history.replaceState(null, '', window.location.pathname);
+      await go('auth');
+      resetPassword(token);
+    } else if (session.authenticated) await go('home', {}, { text: 'Cargando tu imperio…' });
     else await go('auth', { admin: session.admin });
   } catch (error) { failed(error); }
 }

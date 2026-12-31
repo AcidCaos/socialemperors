@@ -65,13 +65,16 @@ export function toast(message, kind = 'info') {
 // ------------------------------------------------------------------ diálogo
 
 let onClose = null;
-export function openDialog(title, body, { close = null, locked = false, tone = '' } = {}) {
+let onBack = null;
+export function openDialog(title, body, { close = null, locked = false, tone = '', back = null } = {}) {
   const dialog = $('dialog');
   onClose = null;
   $('dialog-title').textContent = title;
   $('dialog-body').replaceChildren(...[body].flat().filter(Boolean));
   dialog.className = tone;
   $('dialog-close').hidden = locked;
+  $('dialog-back').hidden = !back;
+  onBack = back;
   dialog.dataset.locked = locked ? '1' : '';
   if (!dialog.open) { dialog.showModal(); sound('open'); }
   onClose = close;
@@ -117,6 +120,7 @@ export function setupOverlays() {
   hydrate();
   const dialog = $('dialog');
   $('dialog-close').addEventListener('click', closeDialog);
+  $('dialog-back').addEventListener('click', () => onBack?.());
   dialog.addEventListener('cancel', event => { if (dialog.dataset.locked) event.preventDefault(); });
   dialog.addEventListener('click', event => { if (event.target === dialog && !dialog.dataset.locked) closeDialog(); });
   dialog.addEventListener('close', () => {

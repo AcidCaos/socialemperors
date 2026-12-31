@@ -218,7 +218,7 @@ def versioned(folder, image):
     return f'/assets/html5/{os.path.basename(folder)}/{image}?v={revision:x}'
 
 
-def catalog_items():
+def catalog_items(language='es'):
     """Lista plana de elementos con sus imágenes ya comprobadas en disco."""
     thumbs = {name for name in os.listdir(os.path.join(ASSETS_DIR, 'buildingthumbs'))}
     sprites = {name[:-5] for name in os.listdir(SPRITES) if name.endswith('.json')} if os.path.isdir(SPRITES) else set()
@@ -226,7 +226,7 @@ def catalog_items():
     result = []
     for item in get_game_config()['items']:
         image = item['img_name']
-        entry = {'id': int(item['id']), 'name': spanish(item['name']), 'type': item['type'], 'img': image,
+        entry = {'id': int(item['id']), 'name': spanish(item['name']) if language == 'es' else item['name'], 'type': item['type'], 'img': image,
                  'cost_type': item['cost_type'], 'collect_type': item['collect_type'], 'race': item['race'],
                  'groups': item.get('groups', ''), 'flying': item.get('flying') == '1',
                  'activation': float(item.get('activation') or 0)}
@@ -242,9 +242,9 @@ def catalog_items():
     return result
 
 
-@lru_cache(maxsize=2)
-def encoded(name):
-    payload = catalog_items() if name == 'catalog' else client_config()
+@lru_cache(maxsize=4)
+def encoded(name, language):
+    payload = catalog_items(language) if name == 'catalog' else client_config(language)
     raw = json.dumps(payload, separators=(',', ':'), ensure_ascii=False).encode()
     return (hashlib.sha256(raw).hexdigest()[:20],
             {'identity': raw, 'gzip': gzip.compress(raw, 6, mtime=0), 'br': brotli.compress(raw, quality=6)})
@@ -252,7 +252,7 @@ def encoded(name):
 
 def shared_json(name):
     """JSON público, comprimido una vez por proceso y revalidado con ETag."""
-    tag, variants = encoded(name)
+    tag, variants = encoded(name, 'en' if request.args.get('lang') == 'en' else 'es')
     encoding = request.accept_encodings.best_match(('br', 'gzip', 'identity')) or 'identity'
     response = Response(variants[encoding], content_type='application/json; charset=utf-8')
     if encoding != 'identity':
@@ -263,8 +263,8 @@ def shared_json(name):
     return response.make_conditional(request)
 
 
-def client_config():
-    config = localized_config(get_game_config(), 'es')
+def client_config(language='es'):
+    config = localized_config(get_game_config(), language)
     values = config['globals']
     return {'levels': [[rules.num(level['exp_required']), level['name']] for level in config['levels']],
             'expansions': [[price['coins'], price['cash']] for price in config['expansion_prices']],
@@ -358,9 +358,15 @@ def run_command(name, args, extra=None):
             game = rules.Game(save, town)
             return reply({'ok': True, 'duplicate': True, 'changes': [], 'events': [], 'timestamp': game.now, **game_payload(game)})
     game = rules.Game(save, town)
+    cash = game.resources()['cash']
     result = extra(game) if extra else rules.execute(game, name, args)
     save_session(user_id)
     database.mark_command(user_id, 1)
+    spent = cash - game.resources()['cash']
+    if spent > 0:
+        from html5_menu import record_purchase
+        item = args.get('id') if isinstance(args, dict) and type(args.get('id')) is int else None
+        record_purchase(user_id, str(name), item, spent)
     if receipt:
         database.execute(conn, 'INSERT INTO command_receipts (id,user_id,created_epoch) VALUES (%s,%s,%s)',
                          (receipt, user_id, time.time_ns()))

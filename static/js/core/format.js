@@ -5,9 +5,14 @@ export const RESOURCE = {
   c: { key: 'cash', name: 'cash', art: 'cash' },
 };
 
-const formatter = new Intl.NumberFormat('es', { useGrouping: 'always' });
+let formatter = new Intl.NumberFormat('es', { useGrouping: 'always' });
+let point = ',';
+export function setLocale(locale) {
+  formatter = new Intl.NumberFormat(locale, { useGrouping: 'always' });
+  point = locale === 'es' ? ',' : '.';
+}
 export const number = value => formatter.format(Math.floor(value));
-export const short = value => (value >= 1e6 ? `${(value / 1e6).toFixed(value >= 1e7 ? 0 : 1).replace('.', ',')} M`
+export const short = value => (value >= 1e6 ? `${(value / 1e6).toFixed(value >= 1e7 ? 0 : 1).replace('.', point)} M`
   : value >= 1e5 ? `${Math.floor(value / 1e3)} k` : number(value));
 
 export function clock(seconds) {

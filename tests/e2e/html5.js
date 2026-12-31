@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Prueba de extremo a extremo en navegadores reales, con ratón y toques reales.
 //   node tests/e2e/html5.js [URL] [--shots carpeta] [--browser chromium|chrome|msedge|firefox|webkit]
-//                           [--only partida,batalla,vecinos,aliados,ajustes,memoria,movil,fluidez] [--fps 55] [--serial]
+//                           [--only partida,batalla,vecinos,aliados,ajustes,menu,memoria,movil,fluidez] [--fps 55] [--serial]
 // Crea cuentas nuevas: úsalo contra un servidor de pruebas, no contra producción.
 const playwright = require('playwright');
 const args = process.argv.slice(2);
@@ -221,6 +221,7 @@ const flows = {
 
     await page.locator('#open-settings').click();
     await page.locator('#logout').click();
+    await page.locator('#confirm').click();
     await page.locator('#auth-form').waitFor();
     await page.goto(`${base}/html5`);
     await page.fill('#username', t.user);
@@ -369,8 +370,9 @@ const flows = {
     await page.locator('#coach-next').click();
     check(await page.locator('#coach').isHidden(), 'el tutorial avanza con las acciones del jugador');
     await page.locator('#open-settings').click();
-    await page.locator('.segment', { hasText: 'Oscuro' }).click();
     await page.locator('#set-music').click();
+    await page.locator('#open-theme').click();
+    await page.locator('[data-choice="dark"]').click();
     await page.locator('#dialog-close').click();
     await page.reload();
     await t.playing();
@@ -379,7 +381,8 @@ const flows = {
     await t.shot('17-noche');
     await page.locator('#open-settings').click();
     check(await page.locator('#set-music').isChecked(), 'la música se guarda en la cuenta');
-    await page.locator('.segment', { hasText: 'Automático' }).click();
+    await page.locator('#open-theme').click();
+    await page.locator('[data-choice="auto"]').click();
     check(await t.state(() => document.documentElement.dataset.theme) === 'light', 'el tema automático sigue al sistema');
     await page.emulateMedia({ colorScheme: 'dark' });
     await t.until(() => document.documentElement.dataset.theme === 'dark');
@@ -397,6 +400,86 @@ const flows = {
     await page.locator('#loading-retry').click();
     await t.until(() => document.body.dataset.mode === 'home' && document.body.dataset.view === 'game');
     check(true, 'tras un fallo del servidor se puede reintentar');
+    await t.context.close();
+  },
+
+  async menu(browser) {
+    const t = await Tester.open(browser, 'menu', { viewport: { width: 1100, height: 760 } });
+    const { page } = t;
+    await page.route('**/api/html5/site', route => route.fulfill({ json: { version: 'prueba', recovery: false, community: { discord: 'https://discord.gg/prueba', whatsapp: 'https://wa.me/1' } } }));
+    await t.register();
+    check(await page.locator('#online-count').textContent().then(Number) >= 1, 'se ve cuántos jugadores hay en línea');
+    const open = () => page.locator('#open-settings').click();
+    const sky = name => t.state(key => { const { engine } = window.socialEmpires; return { ...engine.sky, lights: engine.lights, giants: engine.giants, mode: engine.mode, quality: engine.quality }[key]; }, name);
+    await open();
+    for (const [id, key] of [['set-weather', 'weather'], ['set-cycle', 'cycle'], ['set-lights', 'lights'], ['set-snow', 'snow']]) {
+      const before = await sky(key);
+      await page.locator(`#${id}`).click();
+      if (await sky(key) === before) throw new Error(`${id} no cambia nada`);
+    }
+    check(true, 'clima, ciclo, luces y nieve actúan al instante');
+    const networks = await page.locator('a[data-network]').evaluateAll(links => links.map(link => [link.textContent, link.href]));
+    check(JSON.stringify(networks) === '[["Discord","https://discord.gg/prueba"],["WhatsApp","https://wa.me/1"]]', 'solo se enseñan las redes configuradas');
+    await page.locator('#open-dragons').click();
+    await page.locator('[data-choice="large"]').click();
+    check(await sky('giants') > 1, 'los dragones y dioses cambian de tamaño');
+    await page.locator('#dialog-back').click();
+    await page.locator('#open-quality').click();
+    await page.locator('[data-choice="low"]').click();
+    check(await sky('quality') === 0.75, 'la calidad gráfica se aplica');
+    await page.locator('#dialog-back').click();
+    await page.locator('#open-email').click();
+    await page.fill('#new-email', `n-${t.user}@example.com`);
+    await page.fill('#email-password', PASSWORD);
+    await page.locator('#dialog-body .btn').click();
+    await page.locator('.toast', { hasText: 'Correo guardado' }).waitFor();
+    check(true, 'el correo de recuperación se cambia');
+    await page.locator('#open-report').click();
+    await page.fill('#report-text', 'Prueba automática del formulario.');
+    await page.locator('#dialog-body .btn').click();
+    await page.locator('.toast', { hasText: 'recibido tu reporte' }).waitFor();
+    check(true, 'el reporte llega al servidor');
+    await page.locator('#open-purchases').click();
+    await page.locator('#dialog-body .odds').waitFor();
+    await page.locator('#dialog-back').click();
+    await page.locator('#open-language').click();
+    await Promise.all([page.waitForEvent('load'), page.locator('[data-choice="en"]').click()]);
+    await t.playing();
+    check(await sky('weather') === false && await sky('mode') === 'low', 'los ajustes se recuerdan al recargar');
+    // En inglés no debe quedar ninguna palabra española a la vista en ninguna pantalla.
+    const spanish = () => t.state(() => {
+      const found = [];
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const { data, parentElement: parent } = walker.currentNode;
+        if (parent.closest('[data-raw], script, noscript, #auth') || !parent.checkVisibility?.({ visibilityProperty: true })) continue;
+        if (/[áéíóúñ¿¡«]|\b(de|el|la|los|las|tu|un|una|con|para|nivel|madera|oro|comida|piedra)\b/i.test(data) && data.trim() !== 'Español') found.push(data.trim());
+      }
+      return found;
+    });
+    const left = new Set();
+    const look = async () => { await page.waitForTimeout(250); for (const text of await spanish()) left.add(text); };
+    await look();
+    await page.locator('[data-tool="shop"]').click();
+    for (const tab of await page.locator('#sheet .tab').all()) { await tab.click(); await look(); }
+    for (const name of ['battles', 'allies']) { await page.locator(`[data-tool="${name}"]`).click(); await look(); }
+    await page.locator('#sheet-close').click();
+    for (const id of await t.state(() => { const { engine } = window.socialEmpires; return [...new Map(engine.world.entities.map(entity => [entity.id, entity.uid])).values()]; })) {
+      await t.state(uid => { const { engine } = window.socialEmpires; engine.select(engine.world.entities.filter(entity => entity.uid === uid)); }, id);
+      await look();
+    }
+    await t.state(() => window.socialEmpires.engine.select([]));
+    await open();
+    await look();
+    for (const id of ['volume', 'dragons', 'quality', 'theme', 'language', 'email', 'purchases', 'report', 'keys', 'about']) {
+      if (!await page.locator(`#open-${id}`).count()) continue;
+      await page.locator(`#open-${id}`).click();
+      await page.locator('#dialog-back').waitFor();
+      await look();
+      await page.locator('#dialog-back').click();
+    }
+    await t.shot('18-menu-ingles');
+    check(!left.size, `en inglés no queda español${left.size ? `: ${[...left].slice(0, 40).join(' | ')}` : ''}`);
     await t.context.close();
   },
 

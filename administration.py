@@ -74,6 +74,8 @@ def bootstrap_admin():
 
 
 def setup(app):
+    from html5_menu import NETWORKS, close_report, community, mail_settings, open_reports, save_community
+
     @app.route('/admin', methods=['GET', 'POST'])
     def admin():
         account = g.get('current_account')
@@ -87,7 +89,17 @@ def setup(app):
                 abort(400)
             action = request.form.get('action')
             g.game_transaction = True  # Failed admin operations must roll back too.
-            if action == 'create-account':
+            if action == 'community':
+                wrong = save_community(request.form)
+                if wrong:
+                    abort(400, description=f'El enlace de {wrong} no es una dirección https de esa red.')
+                flash('Enlaces de comunidad guardados. Los jugadores los verán al recargar el juego.', 'success')
+                return redirect('/admin#community')
+            elif action == 'close-report':
+                close_report(request.form.get('report_id', ''))
+                flash('Reporte marcado como resuelto.', 'success')
+                return redirect('/admin#reports')
+            elif action == 'create-account':
                 username = request.form.get('username', '').strip().lower()
                 email_input = request.form.get('email', '').strip()
                 email = normalize_email(email_input) if email_input else None
@@ -342,7 +354,7 @@ def setup(app):
         status = database.save_status(account['user_id'])
         events = database.execute(conn, "SELECT e.kind, e.summary, e.created_epoch, a.username FROM game_events e LEFT JOIN accounts a ON a.user_id=e.user_id ORDER BY e.created_epoch DESC LIMIT 12").fetchall()
         own_events = [{'kind': row[0], 'code': row[1], 'time': row[2]} for row in events if row[3] == account['username']]
-        return render_template('admin.html' , users=rows[:50], query=query,
+        return render_template('admin.html' , reports=open_reports(), networks={key: name for key, (name, _) in NETWORKS.items()}, community=community(), mail_ready=mail_settings() is not None, users=rows[:50], query=query,
                                next_url=next_url, account=account, is_owner=is_primary_admin(account), metrics=metrics,
                                status=status, events=events, build=os.environ.get('RENDER_GIT_COMMIT', 'desarrollo')[:8], selected_filter=selected_filter, own_events=own_events,
                                max_game_level=MAX_GAME_LEVEL, max_admin_resource=MAX_ADMIN_RESOURCE)

@@ -14,6 +14,8 @@
         <a href="#users">Usuarios y permisos <span>{{ metrics.total }}</span></a>
         <a href="/admin?filter=testers#users">Cuentas de prueba <span>{{ metrics.testers }}</span></a>
         <a href="#diagnosis">Sincronización</a>
+        <a href="#reports">Reportes de jugadores <span>{{ reports|length }}</span></a>
+        <a href="#community">Redes de la comunidad</a>
     </nav>
     <div class="sidebar-bottom"><span class="connection-dot"></span> Base de datos conectada<small>Versión {{ build }}</small>
         <form method="post" action="/logout" class="admin-logout-form"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button type="submit" class="admin-logout">Cerrar sesión</button></form>
@@ -146,6 +148,19 @@
             </tr>{% else %}<tr><td colspan="5" class="empty-state"><strong>No se encontraron usuarios</strong><p>Prueba con otro nombre, correo o filtro.</p></td></tr>{% endfor %}</tbody>
         </table></div>
         <footer class="table-footer"><span>Los cambios de permisos se comprueban en cada petición.</span>{% if next_url %}<a class="admin-button" href="{{ next_url }}#users">Siguientes 50 usuarios →</a>{% endif %}</footer>
+    </section>
+    <section class="dashboard-card" id="reports">
+        <div class="card-heading"><div><p class="eyebrow">AYUDA</p><h2>Reportes de jugadores</h2></div></div>
+        {% if reports %}<ul class="incident-list">{% for report in reports %}<li><span class="incident-icon">!</span><div><strong>{{ report.username }}</strong><p style="white-space:pre-wrap">{{ report.message }}</p><p><code>{{ report.detail }}</code></p>
+            <form method="post"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="close-report"><input type="hidden" name="report_id" value="{{ report.id }}"><button type="submit" class="admin-button">Marcar como resuelto</button></form></div><time data-epoch="{{ report.at }}">{{ report.at }}</time></li>{% endfor %}</ul>{% else %}<p class="empty-incidents">Nadie ha reportado problemas pendientes.</p>{% endif %}
+    </section>
+    <section class="dashboard-card" id="community">
+        <div class="card-heading"><div><p class="eyebrow">MENÚ DEL JUEGO</p><h2>Redes de la comunidad</h2></div></div>
+        <p class="subtle">Pega el enlace de cada red. Las que dejes vacías no aparecen en el menú.</p>
+        <form method="post" class="create-user-form"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="community">
+            {% for key, name in networks.items() %}<label>{{ name }}<input name="{{ key }}" value="{{ community.get(key, '') }}" maxlength="300" autocomplete="off" placeholder="https://…"></label>{% endfor %}
+            <button type="submit" class="admin-button">Guardar enlaces</button></form>
+        <p class="subtle">Recuperación de contraseña por correo: <strong>{{ 'activada' if mail_ready else 'sin configurar (ejecuta tools/configurar_correo.py en el servidor)' }}</strong>.</p>
     </section>
     <section class="dashboard-card incidents-card">
         <div class="card-heading"><div><p class="eyebrow">DIAGNÓSTICO</p><h2>Incidencias recientes del juego</h2></div></div>

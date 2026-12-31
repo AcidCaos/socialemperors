@@ -128,6 +128,17 @@ def initialize():
         conn.execute('CREATE INDEX IF NOT EXISTS game_events_user_time ON game_events(user_id, created_epoch)')
         conn.execute('CREATE UNIQUE INDEX IF NOT EXISTS accounts_email_unique ON accounts (email) WHERE email IS NOT NULL')
         conn.execute('CREATE INDEX IF NOT EXISTS auth_attempts_expiry ON auth_attempts (window_start)')
+        conn.execute('CREATE TABLE IF NOT EXISTS presence (user_id TEXT PRIMARY KEY, seen BIGINT NOT NULL)')
+        conn.execute('CREATE TABLE IF NOT EXISTS site_settings (name TEXT PRIMARY KEY, value TEXT NOT NULL)')
+        conn.execute('''CREATE TABLE IF NOT EXISTS purchases (
+            id TEXT PRIMARY KEY, user_id TEXT NOT NULL, kind TEXT NOT NULL, item_id INTEGER,
+            amount BIGINT NOT NULL, created_epoch BIGINT NOT NULL
+        )''')
+        conn.execute('CREATE INDEX IF NOT EXISTS purchases_user_time ON purchases(user_id, created_epoch)')
+        conn.execute('''CREATE TABLE IF NOT EXISTS reports (
+            id TEXT PRIMARY KEY, user_id TEXT NOT NULL, username TEXT NOT NULL, message TEXT NOT NULL,
+            detail TEXT NOT NULL, created_epoch BIGINT NOT NULL, closed INTEGER NOT NULL DEFAULT 0
+        )''')
         from social import initialize as initialize_social
         initialize_social(conn)
     print('Account and save tables ready.')
@@ -211,7 +222,7 @@ def delete_account(user_id):
     exists = execute(conn, 'SELECT user_id FROM accounts WHERE user_id=%s', (user_id,)).fetchone()
     if not exists:
         return False
-    for table in ('command_receipts', 'save_backups', 'game_events', 'game_saves'):
+    for table in ('command_receipts', 'save_backups', 'game_events', 'presence', 'purchases', 'reports', 'game_saves'):
         execute(conn, f'DELETE FROM {table} WHERE user_id=%s', (user_id,))
     execute(conn, 'DELETE FROM accounts WHERE user_id=%s', (user_id,))
     return True

@@ -1,6 +1,8 @@
 // Comunicación con el servidor. Toda acción lleva CSRF y un identificador único,
 // así un reintento tras un corte de red nunca cobra dos veces.
 
+import { language } from '../core/i18n.js';
+
 const state = { csrf: '', generation: null };
 
 export class ApiError extends Error {
@@ -67,8 +69,16 @@ export const session = () => request('/api/html5/session');
 export const login = fields => request('/api/html5/login', fields, { retries: 0 });
 export const register = fields => request('/api/html5/register', fields, { retries: 0 });
 export const logout = () => request('/api/html5/logout', {});
-export const catalog = () => request('/api/html5/catalog');
-export const config = () => request('/api/html5/config');
+export const catalog = () => request(`/api/html5/catalog?lang=${language}`);
+export const config = () => request(`/api/html5/config?lang=${language}`);
+export const site = () => request('/api/html5/site');
+export const online = () => request('/api/html5/online', {}, { retries: 0 });
+export const purchases = () => request('/api/html5/purchases');
+export const report = fields => request('/api/html5/report', fields, { retries: 0 });
+export const email = () => request('/api/html5/email');
+export const changeEmail = fields => request('/api/html5/email', fields, { retries: 0 });
+export const recover = fields => request('/api/html5/recover', fields, { retries: 0 });
+export const resetPassword = fields => request('/api/html5/reset', fields, { retries: 0 });
 export const gameSave = () => serial(() => request('/api/game-save'));
 export const village = pid => request(`/api/html5/village/${encodeURIComponent(pid)}`);
 export const skirmishes = () => request('/api/html5/skirmishes');

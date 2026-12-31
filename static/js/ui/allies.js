@@ -48,7 +48,7 @@ export async function openAllies(visit) {
       again();
     } catch (error) { toast(error.message, 'error'); }
   };
-  const row = (name, detail, neighbor, action) => h('li', { class: 'person' }, face(neighbor, name), h('div', {}, h('strong', {}, name), h('small', {}, detail)), action);
+  const row = (name, detail, neighbor, action) => h('li', { class: 'person' }, face(neighbor, name), h('div', {}, h('strong', { 'data-raw': true }, name), h('small', {}, detail)), action);
   const visitButton = neighbor => h('button', { class: 'btn quiet small', 'data-pid': neighbor.pid, onclick: () => visit(neighbor) }, 'Visitar');
   const known = name => neighbors.find(entry => !entry.npc && entry.name === name);
   const names = new Set(lists.friends.map(friend => friend.username));

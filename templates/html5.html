@@ -6,6 +6,8 @@
   <title>Social Empires</title>
   <meta name="description" content="Construye tu imperio, entrena un ejército y conquista islas. Juega en el navegador, sin instalar nada.">
   <meta name="theme-color" content="#ffffff">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
   <link rel="icon" href="/img/icon.gif">
   <link rel="stylesheet" href="/static/css/html5.css?v={{ revision }}">
   <link rel="modulepreload" href="/html5-client/{{ revision }}/main.js">
@@ -41,8 +43,10 @@
         <p class="hint" id="auth-hint" hidden>Usuario: de 3 a 32 letras, números o guiones bajos. Contraseña: 10 caracteres o más.</p>
         <p class="error" id="auth-error" role="alert"></p>
         <button class="btn big" id="auth-submit" type="submit">Entrar</button>
+        <button type="button" class="link" id="forgot">¿Olvidaste tu contraseña?</button>
         <a id="admin-link" href="/admin" hidden>Tu cuenta es administradora: abrir el panel</a>
       </form>
+      <button type="button" class="link" id="auth-language" data-raw></button>
     </div>
   </main>
 
@@ -50,7 +54,7 @@
     <header id="top">
       <div id="level" class="surface">
         <span class="ring"><b id="level-number">1</b></span>
-        <span class="who"><button id="empire-name" title="Cambiar el nombre"></button><small id="xp-text"></small></span>
+        <span class="who"><button id="empire-name" data-raw title="Cambiar el nombre"></button><small id="xp-text"></small></span>
       </div>
       <div id="resources" class="surface">
         <span class="res" data-name="Oro"><img src="/assets/html5/ui/gold.webp" alt="Oro"><b id="res-coins">0</b></span>
@@ -60,7 +64,10 @@
         <button class="res" data-name="Cash"><img src="/assets/html5/ui/cash.webp" alt="Cash"><b id="res-cash">0</b></button>
         <span class="res" title="Población"><img src="/assets/html5/ui/pop.webp" alt="Población"><b id="res-population">0</b></span>
       </div>
-      <button id="open-settings" class="round surface" title="Ajustes" aria-label="Ajustes"><i data-icon="settings"></i></button>
+      <div id="corner">
+        <button id="open-settings" class="surface" title="Menú"><i data-icon="menu"></i><span>Menú</span></button>
+        <span id="online" class="surface" title="Jugadores conectados ahora" hidden><i></i><b id="online-count">1</b> <span>en línea</span></span>
+      </div>
     </header>
 
     <aside id="objective" class="surface" aria-label="Objetivo" hidden></aside>
@@ -86,7 +93,7 @@
 
   <div id="coach" hidden><div id="coach-spot"></div><div id="coach-card" class="surface" role="dialog" aria-label="Tutorial"></div></div>
 
-  <dialog id="dialog" aria-labelledby="dialog-title"><header><h2 id="dialog-title"></h2><button id="dialog-close" class="round" aria-label="Cerrar"><i data-icon="x"></i></button></header><div id="dialog-body"></div></dialog>
+  <dialog id="dialog" aria-labelledby="dialog-title"><header><button id="dialog-back" class="round" aria-label="Volver al menú" hidden><i data-icon="arrow-left"></i></button><h2 id="dialog-title"></h2><button id="dialog-close" class="round" aria-label="Cerrar"><i data-icon="x"></i></button></header><div id="dialog-body"></div></dialog>
   <div id="toasts" role="status" aria-live="polite"></div>
   <noscript>Activa JavaScript para jugar a Social Empires.</noscript>
   <script type="module" src="/html5-client/{{ revision }}/main.js"></script>

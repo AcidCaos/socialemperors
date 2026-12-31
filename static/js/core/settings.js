@@ -1,8 +1,10 @@
-// Ajustes de este dispositivo (tema, partículas) y de la cuenta (sonido).
+// Ajustes de este dispositivo (imagen, clima, idioma) y de la cuenta (sonido).
+import { isChristmas } from '../engine/sky.js';
 import { savePreferences } from '../net/api.js';
 
 const KEY = 'social-empires';
-const defaults = { theme: 'auto', particles: true, tutorial: {} };
+// snow: null sigue el calendario (diciembre a Reyes) hasta que el jugador elige.
+const defaults = { theme: 'auto', particles: true, tutorial: {}, weather: true, dayNight: true, lights: true, snow: null, blood: true, dragons: 'original', quality: 'auto', language: 'es' };
 
 function read() {
   try { return { ...defaults, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { return { ...defaults }; }
@@ -16,6 +18,7 @@ const listeners = new Set();
 
 export const isDark = () => (device.theme === 'auto' ? night.matches : device.theme === 'dark');
 export const particlesOn = () => device.particles && !calm.matches;
+export const snowing = () => device.snow ?? isChristmas(new Date());
 export const onChange = listener => listeners.add(listener);
 
 function applyTheme() {
@@ -24,6 +27,7 @@ function applyTheme() {
   for (const listener of listeners) listener();
 }
 night.addEventListener('change', applyTheme);
+calm.addEventListener('change', applyTheme);
 
 export function setDevice(name, value) {
   device[name] = value;

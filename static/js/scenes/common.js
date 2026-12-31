@@ -2,6 +2,7 @@
 import { app, go } from '../core/app.js';
 import { sound } from '../core/audio.js';
 import { clamp } from '../core/format.js';
+import { device } from '../core/settings.js';
 import { toWorld } from '../engine/world.js';
 import { canFight } from '../game/combat.js';
 import { state } from '../game/economy.js';
@@ -62,7 +63,7 @@ export const effects = {
   sound,
   hurt(target, source) {
     const at = middle(target);
-    app.engine.particles.burst(target.unit ? 'spark' : 'dust', at.x, at.y, source.item.attack_range > 1 ? 3 : 4, 8);
+    app.engine.particles.burst(!target.unit ? 'dust' : device.blood ? 'blood' : 'spark', at.x, at.y, source.item.attack_range > 1 ? 3 : 4, 8);
   },
 };
 

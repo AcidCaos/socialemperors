@@ -3,7 +3,7 @@
 import { progress } from '../engine/assets.js';
 import { $ } from '../ui/dom.js';
 
-export const app = { engine: null, shop: null, catalog: new Map(), items: [], save: null, session: null, scene: null, home: null };
+export const app = { engine: null, shop: null, catalog: new Map(), items: [], save: null, session: null, scene: null, home: null, site: {} };
 
 const scenes = {};
 export const register = (name, scene) => { scenes[name] = scene; scene.name = name; };

@@ -632,6 +632,7 @@ def _log_bad_responses(resp):
 from social_api import social_bp
 app.register_blueprint(social_bp)
 from html5_api import html5_bp, html5_page
+import html5_menu  # noqa: F401  Añade sus rutas antes de registrar el blueprint.
 app.register_blueprint(html5_bp)
 
 

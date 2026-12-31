@@ -512,3 +512,114 @@ def test_detailed_characters_match_the_normal_ones(client):
                 a, b = fine['frames'][new['f'][0]], rough['frames'][old['f'][0]]
                 tall = (a[3] / fine['scale'], b[3] / rough.get('scale', 1))
                 assert abs(tall[0] - tall[1]) <= 4 + 0.1 * tall[1] and abs(a[5] - b[5]) <= 4 + 0.1 * tall[1], (path, tall)
+
+
+# ------------------------------------------------------------------ menú
+
+def test_online_counts_only_recent_players(client):
+    first, second = Player().register(), Player().register()
+    assert first.post('/api/html5/online').json == {'online': 1}
+    assert second.post('/api/html5/online').json == {'online': 2}
+    with database.connection() as conn:
+        conn.execute('UPDATE presence SET seen=seen-1000')
+    assert first.post('/api/html5/online').json == {'online': 1}
+    assert client.post('/api/html5/online', json={}).status_code == 401
+    assert first.http.post('/api/html5/online', json={}).status_code == 403
+
+
+def test_cash_purchases_are_listed(client):
+    player = Player().register()
+    player.edit(lambda save, town: save['playerInfo'].update(cash=50))
+    assert player.do('exchange').status_code == 200
+    listed = player.http.get('/api/html5/purchases').json['purchases']
+    assert [(entry['kind'], entry['cash']) for entry in listed] == [('exchange', 50 - player.save()['resources']['cash'])]
+    assert Player().register().http.get('/api/html5/purchases').json['purchases'] == []
+
+
+def test_report_reaches_the_admin_panel_escaped(client):
+    player = Player().register()
+    assert player.post('/api/html5/report', {'message': 'corto'}).status_code == 400
+    assert player.post('/api/html5/report', {'message': 'No carga <script>alert(1)</script>', 'detail': 'v1'}).status_code == 200
+    for _ in range(4):
+        player.post('/api/html5/report', {'message': 'otro problema más'})
+    assert player.post('/api/html5/report', {'message': 'otro problema más'}).status_code == 429
+    admin = owner()
+    html = admin.http.get('/admin').get_data(as_text=True)
+    assert 'No carga &lt;script&gt;' in html and '<script>alert' not in html
+    import re
+    for report in re.findall('name="report_id" value="([^"]+)"', html):
+        assert admin.http.post('/admin', data={'csrf': admin.csrf, 'action': 'close-report', 'report_id': report}).status_code == 302
+    assert 'No carga' not in admin.http.get('/admin').get_data(as_text=True)
+
+
+def owner():
+    name = os.environ.get('ADMIN_USERNAME', 'PedroNarvaez').strip().lower()
+    admin = Player().register('provisional')
+    with database.connection() as conn:
+        conn.execute("UPDATE accounts SET is_admin=1, username=? WHERE username='provisional'", (name,))
+    return admin
+
+
+def test_community_links_only_accept_their_own_network(client):
+    admin = owner()
+
+    def send(**links):
+        return admin.http.post('/admin', data={'csrf': admin.csrf, 'action': 'community', **links}).status_code
+    assert client.get('/api/html5/site').json['community'] == {}
+    for bad in ('javascript:alert(1)', 'https://discord.gg.malo.com/x', 'http://discord.gg/x', 'https://malo@discord.gg/x', 'https://malo.com/discord.gg'):
+        assert send(discord=bad) == 400, bad
+    assert send(discord='discord.gg/abc', whatsapp='https://chat.whatsapp.com/xyz') == 302
+    assert client.get('/api/html5/site').json['community'] == {'discord': 'https://discord.gg/abc', 'whatsapp': 'https://chat.whatsapp.com/xyz'}
+    assert Player().register().http.post('/admin', data={'action': 'community'}).status_code in (302, 403)
+
+
+def test_email_change_needs_the_password(client):
+    player, other = Player().register(), Player().register()
+    assert player.post('/api/html5/email', {'email': 'nuevo@example.com', 'password': 'otra-clave-999'}).status_code == 400
+    assert player.post('/api/html5/email', {'email': other.name + '@example.com', 'password': PASSWORD}).status_code == 409
+    assert player.post('/api/html5/email', {'email': 'Nuevo@Example.com', 'password': PASSWORD}).json['email'] == 'nu•••@example.com'
+    assert Player().post('/api/html5/login', {'username': 'nuevo@example.com', 'password': PASSWORD}).status_code == 200
+
+
+def test_password_recovery_by_email(client, monkeypatch):
+    import html5_menu
+    player, visitor = Player().register(), Player()
+    address = player.name + '@example.com'
+    monkeypatch.setattr(html5_menu, 'mail_settings', lambda: None)
+    assert visitor.post('/api/html5/recover', {'email': address}).status_code == 503
+    sent = []
+    monkeypatch.setattr(html5_menu, 'mail_settings', lambda: {'site': 'https://juego.example'})
+    monkeypatch.setattr(html5_menu, 'deliver_later', lambda app, settings, to, subject, text: sent.append((to, text)))
+    # Misma respuesta exista o no la cuenta; el enlace usa la dirección configurada.
+    unknown = visitor.post('/api/html5/recover', {'email': 'nadie@example.com'})
+    known = visitor.post('/api/html5/recover', {'email': address})
+    assert (unknown.status_code, unknown.json) == (known.status_code, known.json) == (200, {'ok': True})
+    assert [to for to, _ in sent] == [address]
+    token = sent[0][1].split('https://juego.example/html5#recuperar=')[1].split()[0]
+    assert visitor.post('/api/html5/reset', {'token': token + 'x', 'password': 'clave-nueva-456'}).status_code == 400
+    assert visitor.post('/api/html5/reset', {'token': token, 'password': 'corta'}).status_code == 400
+    assert visitor.post('/api/html5/reset', {'token': token, 'password': 'clave-nueva-456'}).json == {'ok': True, 'username': player.name}
+    assert visitor.post('/api/html5/reset', {'token': token, 'password': 'clave-nueva-789'}).status_code == 400
+    assert player.http.get('/api/game-save').status_code == 401, 'las sesiones anteriores se cierran'
+    assert Player().post('/api/html5/login', {'username': player.name, 'password': PASSWORD}).status_code == 401
+    assert Player().post('/api/html5/login', {'username': player.name, 'password': 'clave-nueva-456'}).status_code == 200
+
+
+def test_english_catalog(client):
+    names = {lang: {item['id']: item['name'] for item in client.get(f'/api/html5/catalog?lang={lang}').json} for lang in ('es', 'en')}
+    assert names['es'][26] != names['en'][26] and len(names['es']) == len(names['en'])
+
+
+def test_every_server_message_is_translated():
+    """Un mensaje nuevo sin traducir se vería en español con el juego en inglés."""
+    import re
+    root = os.path.dirname(server.__file__)
+    words = open(os.path.join(root, 'static/js/core/english.js'), encoding='utf-8').read()
+    keys = {key.replace("\\'", "'") for key in re.findall(r"^  '((?:[^'\\\\]|\\\\.)*)':", words, re.M)}
+    missing = []
+    for name in ('html5_game.py', 'html5_api.py', 'html5_menu.py'):
+        source = open(os.path.join(root, name), encoding='utf-8').read()
+        for text in re.findall(r"(?:Rejected|failure)\('\w+', f?'([^'\n]+)'", source):
+            if re.sub(r'\{[^}]+\}', '{}', text) not in keys:
+                missing.append(text)
+    assert not missing
