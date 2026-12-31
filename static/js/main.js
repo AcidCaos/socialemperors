@@ -83,7 +83,7 @@ async function boot() {
   veil('Conectando…', 0.1);
   try {
     await speak(device.language);
-    const [session, site] = await Promise.all([api.session(), api.site()]);
+    const [session, site] = await Promise.all([api.session(), api.site().catch(() => ({}))]);
     app.site = site;
     startSession(session);
     const token = window.location.hash.match(/^#recuperar=(.+)$/)?.[1];

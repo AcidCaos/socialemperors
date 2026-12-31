@@ -65,6 +65,36 @@ def execute(conn, sql, params=()):
     return conn.execute(sql if postgres() else sql.replace('%s', '?'), params)
 
 
+def create_menu_tables(conn):
+    conn.execute('CREATE TABLE IF NOT EXISTS presence (user_id TEXT PRIMARY KEY, seen BIGINT NOT NULL)')
+    conn.execute('CREATE TABLE IF NOT EXISTS site_settings (name TEXT PRIMARY KEY, value TEXT NOT NULL)')
+    conn.execute('''CREATE TABLE IF NOT EXISTS purchases (
+        id TEXT PRIMARY KEY, user_id TEXT NOT NULL, kind TEXT NOT NULL, item_id INTEGER,
+        amount BIGINT NOT NULL, created_epoch BIGINT NOT NULL
+    )''')
+    conn.execute('CREATE INDEX IF NOT EXISTS purchases_user_time ON purchases(user_id, created_epoch)')
+    conn.execute('''CREATE TABLE IF NOT EXISTS reports (
+        id TEXT PRIMARY KEY, user_id TEXT NOT NULL, username TEXT NOT NULL, message TEXT NOT NULL,
+        detail TEXT NOT NULL, created_epoch BIGINT NOT NULL, closed INTEGER NOT NULL DEFAULT 0
+    )''')
+
+
+_ready = set()
+
+
+def ensure_menu_tables():
+    """Un servidor actualizado sin ejecutar init_storage.py no tendría estas tablas."""
+    if not configured():
+        return
+    place = os.environ.get('DATABASE_URL') or os.environ.get('LOCAL_DATABASE_PATH', 'saves/accounts.sqlite3')
+    if place in _ready:
+        return
+    with _pool_lock if not postgres() else threading.Lock():
+        with connection() as conn:
+            create_menu_tables(conn)
+        _ready.add(place)
+
+
 def initialize():
     if not configured():
         print('Account registration requires DATABASE_URL in Render.')
@@ -128,17 +158,7 @@ def initialize():
         conn.execute('CREATE INDEX IF NOT EXISTS game_events_user_time ON game_events(user_id, created_epoch)')
         conn.execute('CREATE UNIQUE INDEX IF NOT EXISTS accounts_email_unique ON accounts (email) WHERE email IS NOT NULL')
         conn.execute('CREATE INDEX IF NOT EXISTS auth_attempts_expiry ON auth_attempts (window_start)')
-        conn.execute('CREATE TABLE IF NOT EXISTS presence (user_id TEXT PRIMARY KEY, seen BIGINT NOT NULL)')
-        conn.execute('CREATE TABLE IF NOT EXISTS site_settings (name TEXT PRIMARY KEY, value TEXT NOT NULL)')
-        conn.execute('''CREATE TABLE IF NOT EXISTS purchases (
-            id TEXT PRIMARY KEY, user_id TEXT NOT NULL, kind TEXT NOT NULL, item_id INTEGER,
-            amount BIGINT NOT NULL, created_epoch BIGINT NOT NULL
-        )''')
-        conn.execute('CREATE INDEX IF NOT EXISTS purchases_user_time ON purchases(user_id, created_epoch)')
-        conn.execute('''CREATE TABLE IF NOT EXISTS reports (
-            id TEXT PRIMARY KEY, user_id TEXT NOT NULL, username TEXT NOT NULL, message TEXT NOT NULL,
-            detail TEXT NOT NULL, created_epoch BIGINT NOT NULL, closed INTEGER NOT NULL DEFAULT 0
-        )''')
+        create_menu_tables(conn)
         from social import initialize as initialize_social
         initialize_social(conn)
     print('Account and save tables ready.')

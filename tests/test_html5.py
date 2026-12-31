@@ -623,3 +623,16 @@ def test_every_server_message_is_translated():
             if re.sub(r'\{[^}]+\}', '{}', text) not in keys:
                 missing.append(text)
     assert not missing
+
+
+def test_updated_server_creates_the_missing_tables(client):
+    """Como en producción: base de datos anterior y despliegue sin init_storage.py."""
+    player = Player().register()
+    with database.connection() as conn:
+        for table in ('presence', 'site_settings', 'purchases', 'reports'):
+            conn.execute(f'DROP TABLE {table}')
+    database._ready.clear()
+    assert client.get('/api/html5/site').status_code == 200
+    assert player.post('/api/html5/online').json == {'online': 1}
+    assert player.http.get('/api/html5/purchases').status_code == 200
+    assert owner().http.get('/admin').status_code == 200

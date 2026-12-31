@@ -143,6 +143,8 @@ fi
 say "Reiniciando $SERVICE"
 restart
 healthy || undo
+# Las partes nuevas también deben responder, no solo la portada.
+[[ ! -f html5_menu.py ]] || curl -fsS -o /dev/null --max-time 15 "http://127.0.0.1:$PORT/api/html5/site" || undo
 trap - ERR
 say "Desplegado $(git log -1 --format='%h %s')"
 echo "Comprueba ahora la web pública:  bash oci/check.sh https://socialempires.duckdns.org"

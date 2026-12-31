@@ -140,6 +140,8 @@ def setup(app):
     app.after_request(database.finish_request)
     app.teardown_appcontext(database.close_request)
 
+    app.before_request(database.ensure_menu_tables)
+
     @app.before_request
     def protect_game():
         game_api = request.path.startswith(GAME_PREFIX)
