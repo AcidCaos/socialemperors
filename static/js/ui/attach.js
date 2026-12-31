@@ -1,5 +1,6 @@
 // Adjuntar imágenes: elegir, arrastrar, pegar o capturar el juego. Se encogen antes de enviarlas.
 import { app } from '../core/app.js';
+import { png } from '../core/png.js';
 import { h, icon, toast } from './dom.js';
 
 const MAX = 3;
@@ -7,15 +8,10 @@ const LIMIT = 850000;
 const LONGEST = 1600;
 const TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 
-// Algún Safari no sabe crear JPEG y responde vacío: entonces se intenta por otra vía y, si no, en PNG.
-async function encode(canvas) {
-  for (const type of ['image/jpeg', 'image/png']) {
-    const blob = await new Promise(resolve => { canvas.toBlob(resolve, type, 0.86); });
-    if (blob?.size) return blob;
-    const [head, data] = canvas.toDataURL(type, 0.86).split(',');
-    if (data) return new Blob([Uint8Array.from(atob(data), letter => letter.charCodeAt(0))], { type: head.slice(5).split(';')[0] });
-  }
-  throw new Error('Tu navegador no ha podido preparar la imagen.');
+// Algún Safari responde vacío al exportar un canvas en cualquier formato: entonces el PNG se escribe aquí.
+async function encode(canvas, g) {
+  const blob = await new Promise(resolve => { canvas.toBlob(resolve, 'image/jpeg', 0.86); });
+  return blob?.size ? blob : png(g.getImageData(0, 0, canvas.width, canvas.height));
 }
 
 async function shrink(source, width, height) {
@@ -28,7 +24,7 @@ async function shrink(source, width, height) {
     g.fillStyle = '#fff';
     g.fillRect(0, 0, canvas.width, canvas.height);
     g.drawImage(source, 0, 0, canvas.width, canvas.height);
-    const blob = await encode(canvas);
+    const blob = await encode(canvas, g);
     if (blob.size <= LIMIT) return blob;
   }
   throw new Error('La imagen pesa demasiado.');

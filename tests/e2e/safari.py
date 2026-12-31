@@ -157,7 +157,7 @@ try:
         print(driver.execute_async_script('''const done = arguments[0]; const { canvas } = window.socialEmpires.engine; const found = [canvas.width, canvas.height];
             const copy = document.createElement('canvas'); copy.width = 200; copy.height = 100; copy.getContext('2d').drawImage(canvas, 0, 0, 200, 100);
             setTimeout(() => done([...found, 'sin respuesta']), 8000);
-            copy.toBlob(small => { found.push(small?.size ?? null, copy.toDataURL('image/jpeg').length, copy.toDataURL('image/png').length); canvas.toBlob(blob => done([...found, blob?.size ?? null, blob?.type]), 'image/jpeg', 0.86); }, 'image/jpeg', 0.86);'''))
+            copy.toBlob(small => { found.push(small?.size ?? null, copy.getContext('2d').getImageData(0, 0, 200, 100).data.slice(0, 8).join()); canvas.toBlob(blob => done([...found, blob?.size ?? null, blob?.type]), 'image/jpeg', 0.86); }, 'image/jpeg', 0.86);'''))
         print(js("return [document.getElementById('dialog-body')?.innerText, document.getElementById('toasts').textContent, document.querySelectorAll('.shots figure').length]"))
         shot('safari-reporte')
         raise

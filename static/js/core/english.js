@@ -488,7 +488,6 @@ export const WORDS = {
   'Quitar imagen': 'Remove image',
   'Imagen {}': 'Image {0}',
   'Puedes adjuntar {} imágenes como máximo.': 'You can attach {0} images at most.',
-  'Tu navegador no ha podido preparar la imagen.': 'Your browser could not prepare the image.',
   'La imagen pesa demasiado.': 'The image is too large.',
   'Ese archivo no es una imagen JPG, PNG o WebP.': 'That file is not a JPG, PNG or WebP image.',
   'Ese reporte ya no admite imágenes.': 'That report no longer accepts images.',

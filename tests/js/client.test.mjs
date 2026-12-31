@@ -8,6 +8,8 @@ import { clock, number, short } from '../../static/js/core/format.js';
 import { Camera } from '../../static/js/engine/camera.js';
 import { Particles } from '../../static/js/engine/particles.js';
 import { dayCycle, isChristmas, weatherAt } from '../../static/js/engine/sky.js';
+import { inflateSync } from 'node:zlib';
+import { png } from '../../static/js/core/png.js';
 import { tr, useWords } from '../../static/js/core/i18n.js';
 import { WORDS } from '../../static/js/core/english.js';
 import { toTile, toWorld, World } from '../../static/js/engine/world.js';
@@ -291,5 +293,16 @@ describe('inglés', () => {
   it('en español no se toca nada', () => {
     useWords(WORDS);
     assert.equal(tr('Construir'), 'Construir');
+  });
+});
+
+describe('imágenes', () => {
+  it('el PNG escrito a mano conserva los puntos', async () => {
+    const data = Uint8ClampedArray.from([10, 20, 30, 255, 250, 5, 0, 255, 1, 2, 3, 255, 200, 100, 50, 255]);
+    const bytes = Buffer.from(await (await png({ width: 2, height: 2, data })).arrayBuffer());
+    assert.deepEqual([...bytes.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+    assert.deepEqual([bytes.readUInt32BE(16), bytes.readUInt32BE(20)], [2, 2]);
+    const rows = inflateSync(bytes.subarray(41, 41 + bytes.readUInt32BE(33)));
+    assert.deepEqual([...rows], [1, 10, 20, 30, 240, 241, 226, 1, 1, 2, 3, 199, 98, 47]);
   });
 });
