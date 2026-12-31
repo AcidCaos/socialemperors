@@ -1,5 +1,5 @@
 // Motor: bucle, dibujo en Canvas 2D y selección. No sabe de reglas ni de red.
-import { ANIM, art, frameOf, picture, sprite, tick, unitState } from './assets.js';
+import { ANIM, art, detail, frameOf, picture, sprite, tick, unitState } from './assets.js';
 import { Camera } from './camera.js';
 import { Input } from './input.js';
 import { Particles } from './particles.js';
@@ -289,11 +289,18 @@ export class Engine {
   placement(entity, now = this.now) {
     const { item } = entity;
     if (!item.sprite) return null;
-    const image = sprite(item.sprite);
+    let image = sprite(item.sprite);
     if (!image.ready) return null;
     let picked;
     if (entity.unit) {
-      picked = frameOf(image, unitState(image, entity.anim, entity.direction), now - entity.animAt, entity.anim !== ANIM.DIE);
+      const state = unitState(image, entity.anim, entity.direction);
+      picked = frameOf(image, state, now - entity.animAt, entity.anim !== ANIM.DIE);
+      // De cerca se usa el atlas en alta definición, si trae esa animación.
+      const fine = item.hd && this.camera.zoom * this.quality > image.scale ? detail(item.hd) : null;
+      if (fine && state < fine.meta.states.length) {
+        const better = frameOf(fine, state, now - entity.animAt);
+        if (better.frame) { picked = better; image = fine; }
+      }
       if (!picked.frame) return null;
       const [, , w, h, ox, oy] = picked.frame;
       return { image, frame: picked.frame, x: ox, y: oy, w: w / image.scale, h: h / image.scale, mirror: entity.mirror };

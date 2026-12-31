@@ -24,6 +24,7 @@ from web_delivery import compress_json_response
 
 html5_bp = Blueprint('html5', __name__)
 SPRITES = os.path.join(ASSETS_DIR, 'html5', 'sprites')
+DETAILED = os.path.join(os.path.dirname(SPRITES), 'hd')
 CLIENT_FILES = ('static/js', 'static/css')
 
 
@@ -212,10 +213,16 @@ INTEGERS = ('cost', 'xp', 'collect', 'collect_xp', 'category_id', 'subcategory_i
             'attack_interval', 'population', 'trains', 'upgrades_to', 'training_time', 'in_store', 'display_order')
 
 
+def versioned(folder, image):
+    revision = int(os.path.getmtime(os.path.join(folder, image + '.webp')))
+    return f'/assets/html5/{os.path.basename(folder)}/{image}?v={revision:x}'
+
+
 def catalog_items():
     """Lista plana de elementos con sus imágenes ya comprobadas en disco."""
     thumbs = {name for name in os.listdir(os.path.join(ASSETS_DIR, 'buildingthumbs'))}
     sprites = {name[:-5] for name in os.listdir(SPRITES) if name.endswith('.json')} if os.path.isdir(SPRITES) else set()
+    detailed = {name[:-5] for name in os.listdir(DETAILED) if name.endswith('.json')} if os.path.isdir(DETAILED) else set()
     result = []
     for item in get_game_config()['items']:
         image = item['img_name']
@@ -228,7 +235,9 @@ def catalog_items():
             entry['width'], entry['height'] = rules.size_of(entry['id'])
         entry['thumb'] = f'/assets/buildingthumbs/{image}.jpg' if image + '.jpg' in thumbs else None
         # La fecha va en la dirección: al cambiar un dibujo no se queda el antiguo en caché.
-        entry['sprite'] = f'/assets/html5/sprites/{image}?v={int(os.path.getmtime(os.path.join(SPRITES, image + ".webp"))):x}' if image in sprites else None
+        entry['sprite'] = versioned(SPRITES, image) if image in sprites else None
+        if item['type'] == 'u' and image in detailed:
+            entry['hd'] = versioned(DETAILED, image)
         result.append(entry)
     return result
 
