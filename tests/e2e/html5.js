@@ -145,6 +145,13 @@ const flows = {
     check(await t.state(() => { const {engine}=window.socialEmpires; const tree=engine.world.entities.find(entity => entity.item.img === 'arbol1'); return new Set([0, .1, .2, .3, 1].map(at => engine.placement(tree, at).frame.join())).size; }) === 1, 'los árboles no parpadean');
     check(await t.count(26) === 1, 'registro desde /play.html y entrada directa al imperio');
     await t.shot('02-imperio');
+    // De cerca, los personajes pasan a su atlas en alta definición.
+    await t.state(() => { const { engine } = window.socialEmpires; const unit = engine.world.entities.find(entity => entity.id === 512); engine.camera.zoom = 1.6; engine.center(unit.x, unit.y); });
+    await t.until(() => { const { engine } = window.socialEmpires; return engine.visible.some(entity => entity.id === 512 && engine.placement(entity)?.image.detail); });
+    check(true, 'de cerca los personajes se ven en alta definición');
+    await t.shot('02-detalle');
+    await t.state(() => { window.socialEmpires.engine.camera.zoom = 0.8; window.socialEmpires.app.home.home(); });
+    await page.waitForTimeout(900);
     for (const [width, height] of [[820, 1100], [1024, 700], [1920, 1080], [1366, 768]]) {
       await page.setViewportSize({ width, height });
       await page.waitForTimeout(150);
@@ -284,7 +291,7 @@ const flows = {
     await page.locator('#place-ok').click();
     await t.until(amount => window.socialEmpires.app.home.world.entities.filter(entity => entity.id === 1).length === amount, houses);
     check(true, 'lo guardado vuelve al mapa desde Construir → Almacén');
-    if (await page.locator('#sheet-close').isVisible()) await page.locator('#sheet-close').click();
+    await page.locator('#sheet-close').waitFor({ state: 'hidden' });
 
     // Una tropa que cae en casa se levanta y sigue ahí al recargar.
     const army = () => t.state(() => window.socialEmpires.app.home.soldiers().length);

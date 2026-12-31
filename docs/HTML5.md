@@ -89,6 +89,10 @@ sudo safaridriver --enable && pip install selenium && python tests/e2e/safari.py
 
 `.github/workflows/html5.yml` ejecuta todo en cada push. Sus máquinas no tienen tarjeta gráfica, así que allí el mínimo es de 20 FPS y solo detecta bloqueos.
 
+## Personajes en alta definición
+
+`assets/html5/hd` contiene una segunda versión, más nítida, de 580 personajes (reposo y marcha). El cliente la carga después de la normal, solo si el zoom la aprovecha y dentro de un límite de memoria (240 MB en escritorio, 56 MB en pantallas táctiles). La genera `tools/build_html5_hd.py`.
+
 ## Nada desaparece sin querer
 
 - Las tropas que caen en el propio imperio se levantan a los doce segundos; solo se pierden en las batallas.

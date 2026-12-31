@@ -496,3 +496,19 @@ def test_football_statues_are_equally_big(player):
     assert len(rows(player, 50033)) == 2
     assert player.do('move', id=50033, x=51, y=57, nx=55, ny=57).status_code == 200
     assert player.do('move', id=50033, x=50, y=57, nx=53, ny=57).json['error'] == 'occupied'
+
+
+def test_detailed_characters_match_the_normal_ones(client):
+    items = [item for item in client.get('/api/html5/catalog').json if item.get('hd')]
+    assert len(items) > 500 and all(item['type'] == 'u' for item in items)
+    for path, normal in {(item['hd'].split('?')[0], item['sprite'].split('?')[0]) for item in items}:
+        with open('.' + path + '.json') as fine, open('.' + normal + '.json') as rough:
+            fine, rough = json.load(fine), json.load(rough)
+        assert os.path.isfile('.' + path + '.webp')
+        assert fine['scale'] > rough.get('scale', 1) and fine['fps'] == rough['fps'], path
+        for new, old in zip(fine['states'], rough['states']):  # Misma animación y mismo sitio.
+            assert new.get('s') == old.get('s') and new['b'] == old['b'], path
+            if new['f'][0] >= 0 and old['f'][0] >= 0:
+                a, b = fine['frames'][new['f'][0]], rough['frames'][old['f'][0]]
+                tall = (a[3] / fine['scale'], b[3] / rough.get('scale', 1))
+                assert abs(tall[0] - tall[1]) <= 4 + 0.1 * tall[1] and abs(a[5] - b[5]) <= 4 + 0.1 * tall[1], (path, tall)

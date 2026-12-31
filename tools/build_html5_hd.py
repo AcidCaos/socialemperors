@@ -14,6 +14,7 @@ FORMAS es la carpeta que genera el paso 1 de build_html5_sprites.py.
 import argparse
 import hashlib
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -38,8 +39,9 @@ class Upscaler:
     def run(self, rgb):
         padded = np.pad(rgb, ((BORDER, BORDER), (BORDER, BORDER), (0, 0)), mode='edge')
         extractor = self.net.create_extractor()
-        # Las dos matrices deben seguir vivas hasta copiar el resultado.
-        entry = self.ncnn.Mat(np.ascontiguousarray(padded.astype(np.float32).transpose(2, 0, 1) / 255)).clone()
+        # ncnn no guarda referencia al array: tiene que seguir vivo hasta copiar el resultado.
+        values = np.ascontiguousarray(padded.astype(np.float32).transpose(2, 0, 1) / 255)
+        entry = self.ncnn.Mat(values)
         extractor.input('data', entry)
         _, result = extractor.extract('output')
         output = np.array(result, copy=True).transpose(1, 2, 0)
@@ -125,8 +127,9 @@ def convert(name, shapes, upscale):
 
 
 def characters():
-    config = json.loads((ROOT / 'config' / 'game_config_20120826.json').read_text(encoding='utf-8'))
-    return {item['img_name'] for item in config['items'] if item['type'] == 'u'} | {'cuyo', '50035_cr7_hero'}
+    sys.path.insert(0, str(ROOT))
+    from get_game_config import get_game_config  # Incluye las unidades que añaden los mods.
+    return {item['img_name'] for item in get_game_config()['items'] if item['type'] == 'u'}
 
 
 def main():
