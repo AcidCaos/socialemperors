@@ -87,10 +87,12 @@ def integer(args, name, low=0, high=10 ** 6):
 
 
 def normalize_town(town):
-    """Completa las filas cortas del cliente antiguo y descarta las corruptas."""
-    rows = []
-    for row in town.get('items', []):
+    """Completa las filas cortas del cliente antiguo. Las que no se entienden se apartan
+    en `unknownItems`, sin borrarlas, y vuelven al mapa si el catálogo las reconoce."""
+    rows, unknown = [], []
+    for row in (town.get('items') or []) + (town.get('unknownItems') or []):
         if not isinstance(row, list) or len(row) < 3 or get_item_from_id(num(row[0], -1)) is None:
+            unknown.append(row)
             continue
         row += [0, 0, 0, [], {}][len(row) - 3:] if len(row) < 8 else []
         for index in range(6):
@@ -101,6 +103,8 @@ def normalize_town(town):
             row[7] = {}
         rows.append(row)
     town['items'] = rows
+    if unknown or 'unknownItems' in town:
+        town['unknownItems'] = unknown
     for key in ('coins', 'wood', 'food', 'stone', 'xp', 'level'):
         town[key] = num(town.get(key), 1 if key == 'level' else 0)
     town['expansions'] = [num(value) for value in town.get('expansions') or [13]]
@@ -294,11 +298,24 @@ class Game:
             'cash': num(self.player.get('cash')), 'population': used, 'populationMax': limit}
 
     def stored(self):
-        gifts = self.private.get('gifts') or []
-        return {str(index): num(amount) for index, amount in enumerate(gifts)
-                if num(amount) > 0 and get_item_from_id(index)}
+        """Regalos y edificios guardados más las tropas del almacén del cliente antiguo."""
+        total = Counter(self.warehouse())
+        for index, amount in enumerate(self.private.get('gifts') or []):
+            total[str(index)] += num(amount)
+        return {key: amount for key, amount in total.items() if amount > 0 and get_item_from_id(num(key, -1))}
+
+    def warehouse(self):
+        units = self.town.get('warehousedUnits') or {}
+        if isinstance(units, list):  # Formato previo: una entrada por unidad.
+            units = Counter(str(num(unit)) for unit in units)
+        return {str(key): num(amount) for key, amount in units.items()}
 
     def change_stored(self, item_id, delta):
+        units = self.warehouse()
+        if delta < 0 and units.get(str(item_id), 0) > 0:
+            units[str(item_id)] += delta
+            self.town['warehousedUnits'] = {key: amount for key, amount in units.items() if amount > 0}
+            return
         gifts = self.private.setdefault('gifts', [])
         gifts.extend([0] * (item_id + 1 - len(gifts)))
         gifts[item_id] = max(0, num(gifts[item_id]) + delta)
@@ -656,13 +673,6 @@ def cmd_kill(game, args):
     game.remove(row)
     game.gain_xp(attr(row[0], 'collect_xp'))
     game.count('kill')
-
-
-def cmd_unit_lost(game, args):
-    row = find(game.town, args)
-    if not is_unit(row[0]) or is_enemy(row[0]):
-        raise Rejected('not_allowed', 'Solo se pueden perder unidades propias.')
-    game.remove(row)
 
 
 def cmd_objective(game, args):

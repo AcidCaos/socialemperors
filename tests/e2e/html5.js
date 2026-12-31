@@ -269,6 +269,33 @@ const flows = {
       check(!broken && await page.locator('#shop-cards .card').count() > 0, `tienda: «${category}» sin imágenes rotas`);
       await page.locator('#sheet-close').click();
     }
+    // Llevar una casa al almacén pide permiso, avisa de dónde queda y se puede deshacer.
+    const count = () => t.state(() => window.socialEmpires.app.home.world.entities.filter(entity => entity.id === 1).length);
+    const houses = await count();
+    await t.click({ id: 1 });
+    await page.locator('[data-action="store"]').click();
+    await page.waitForTimeout(300);
+    check(await count() === houses, 'el almacén pide confirmación antes de quitar nada');
+    await page.locator('#confirm').click();
+    await t.until(amount => window.socialEmpires.app.home.world.entities.filter(entity => entity.id === 1).length < amount, houses);
+    await page.locator('[data-tool="shop"]').click();
+    await page.locator('#tab-storage').click();
+    await page.locator('#shop-cards [data-item="1"]').click();
+    await page.locator('#place-ok').click();
+    await t.until(amount => window.socialEmpires.app.home.world.entities.filter(entity => entity.id === 1).length === amount, houses);
+    check(true, 'lo guardado vuelve al mapa desde Construir → Almacén');
+    if (await page.locator('#sheet-close').isVisible()) await page.locator('#sheet-close').click();
+
+    // Una tropa que cae en casa se levanta y sigue ahí al recargar.
+    const army = () => t.state(() => window.socialEmpires.app.home.soldiers().length);
+    const troops = await army();
+    await t.state(() => { const { simulation } = window.socialEmpires.app.home; simulation.kill(window.socialEmpires.app.home.soldiers()[0]); });
+    check(await army() === troops - 1, 'una tropa cae');
+    await t.until(amount => window.socialEmpires.app.home.soldiers().length === amount, troops, 20000);
+    await t.state(() => window.socialEmpires.app.home.reload());
+    await t.until(() => window.socialEmpires.engine.visible.length > 0);
+    check(await army() === troops, 'la tropa se recupera y no se borra de la partida');
+
     await t.click({ id: 512 });
     const from = await t.state(() => { const [unit] = window.socialEmpires.engine.selection; return [unit.x, unit.y]; });
     await t.click({ x: 47, y: 47 });

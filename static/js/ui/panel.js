@@ -111,7 +111,7 @@ function buildingPanel(entity, scene) {
   acts.append(action('Mover', 'move', () => app.shop.start(item, 'move', entity), { id: 'move' }));
   if (item.max_frame > 1) acts.append(action('Girar', 'rotate-cw', () => scene.act('orient', scene.alive(entity, () => key(entity))), { id: 'orient' }));
   if (!config.townHalls.includes(entity.id)) {
-    acts.append(action('Guardar', 'archive', () => { app.engine.select([]); scene.act('store', scene.alive(entity, () => key(entity))); }, { id: 'store' }));
+    acts.append(action('Almacén', 'archive', () => scene.store(entity), { id: 'store' }));
     const refund = item.cost_type === 'c' ? 0 : Math.floor(item.cost * config.sellRatio);
     acts.append(action('Vender', 'trash-2', () => confirm(`Vender ${item.name}`, refund ? `Recibirás ${number(refund)} de ${RESOURCE[item.cost_type].name}.` : 'No recibirás nada a cambio.',
       'Vender', () => scene.sell(entity), { danger: true }), { id: 'sell', danger: true }));

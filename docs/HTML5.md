@@ -89,6 +89,13 @@ sudo safaridriver --enable && pip install selenium && python tests/e2e/safari.py
 
 `.github/workflows/html5.yml` ejecuta todo en cada push. Sus máquinas no tienen tarjeta gráfica, así que allí el mínimo es de 20 FPS y solo detecta bloqueos.
 
+## Nada desaparece sin querer
+
+- Las tropas que caen en el propio imperio se levantan a los doce segundos; solo se pierden en las batallas.
+- «Almacén» pide confirmación. Lo guardado, y las tropas del almacén del cliente antiguo, se colocan desde Construir → Almacén.
+- Los elementos que el catálogo no reconoce se apartan en `unknownItems` y no se borran.
+- `bash oci/cuentas.sh` compara todas las cuentas con la copia previa al primer despliegue; con `--recuperar` devuelve lo que falte al almacén.
+
 ## Despliegue en Oracle Cloud
 
 La guía está en [`oci/README.md`](../oci/README.md).

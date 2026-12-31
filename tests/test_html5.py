@@ -290,14 +290,70 @@ def test_market_exchange_and_name(player):
     assert player.do('name_map', name='').status_code == 409
 
 
-def test_kill_and_lost_only_accept_the_right_side(player):
+def test_kill_only_accepts_enemies(player):
     troll = next(row for row in player.save()['map']['items'] if row[0] in rules.ENEMY_PATROL_IDS)
     target = dict(id=troll[0], x=troll[1], y=troll[2])
-    assert player.do('unit_lost', **target).json['error'] == 'not_allowed'
     xp = player.save()['resources']['xp']
     assert player.do('kill', **target).json['resources']['xp'] > xp
     assert player.do('kill', id=512, x=50, y=44).json['error'] == 'not_allowed'
-    assert player.do('unit_lost', id=512, x=50, y=44).status_code == 200
+    # Una partida abierta con el cliente anterior ya no puede borrar tropas.
+    assert player.do('unit_lost', id=512, x=50, y=44).status_code >= 400
+    assert rows(player, 512)
+
+
+def test_unknown_rows_are_kept_aside_and_come_back(player):
+    strange = [[987654, 50, 50, 0, 0, 0], ['x'], None]
+    player.edit(lambda save, town: town['items'].extend(strange))
+    before = len(player.save()['map']['items'])
+    town = player.save()['map']
+    assert town['unknownItems'] == strange and len(town['items']) == before
+    player.edit(lambda save, town: town['unknownItems'].append([2, 45, 58]))
+    town = player.save()['map']
+    assert town['unknownItems'] == strange and any(row[:3] == [2, 45, 58] for row in town['items'])
+
+
+@pytest.mark.parametrize('units', [{'512': 2}, [512, 512]])
+def test_units_from_the_old_warehouse_can_be_placed(player, units):
+    player.edit(lambda save, town: town.update(warehousedUnits=units))
+    before = len(rows(player, 512))
+    assert player.save()['stored'] == {'512': 2}
+    assert player.do('place_stored', id=512, x=51, y=52).json['stored'] == {'512': 1}
+    assert player.do('place_stored', id=512, x=51, y=53).json['stored'] == {}
+    assert player.do('place_stored', id=512, x=51, y=54).json['error'] == 'not_found'
+    assert len(rows(player, 512)) == before + 2
+
+
+def review(tmp_path, *options):
+    answer = subprocess.run([sys.executable, 'tools/revisar_cuentas.py', '--copias', str(tmp_path / 'copias'), *options],
+                            capture_output=True, text=True, env=dict(os.environ, LOCAL_DATABASE_PATH=str(tmp_path / 'game.sqlite3')))
+    assert answer.returncode == 0, answer.stderr
+    return answer.stdout
+
+
+def test_review_finds_and_returns_what_was_lost(player, tmp_path):
+    import sqlite3
+    other = Player().register()
+    player.edit(lambda save, town: town['items'].extend([[512, 60, 60, 0, 0, 0], [512, 61, 60, 0, 0, 0], [2, 45, 58, 0, 0, 0]]))
+    folder = tmp_path / 'copias' / '20260101-000000'
+    folder.mkdir(parents=True)
+    with sqlite3.connect(tmp_path / 'game.sqlite3') as source, sqlite3.connect(folder / 'game.sqlite3') as copy:
+        source.backup(copy)
+
+    def lose(save, town):  # Se van dos soldados y un árbol; la casa solo pasa al almacén.
+        town['items'] = [row for row in town['items'] if row[1:3] not in ([60, 60], [61, 60], [45, 58])]
+        town['items'].remove(next(row for row in town['items'] if row[0] == 19))
+        save['privateState']['gifts'] = [0, 0, 1]
+    player.edit(lose)
+    saved = player.save()
+    text = review(tmp_path)
+    assert f'{player.name}: faltan 2' in text and f'{other.name}: completa' in text and 'solo lectura' in text.lower()
+    assert player.save()['stored'] == saved['stored'], 'sin --recuperar no cambia nada'
+    assert 'faltan' not in review(tmp_path, '--recuperar', '--cuenta', other.name)
+    review(tmp_path, '--recuperar')
+    assert player.save()['stored'] == {'2': 1, '512': 2}
+    assert len(player.save()['map']['items']) == len(saved['map']['items'])
+    assert 'faltan' not in review(tmp_path, '--recuperar')
+    assert player.save()['stored'] == {'2': 1, '512': 2}, 'repetirlo no duplica'
 
 
 def test_level_up_pays_reward(player):

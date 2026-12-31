@@ -177,6 +177,10 @@ export class Simulation {
   decay(entity, seconds) {
     if (!entity.unit) return;
     entity.left -= seconds;
+    if (entity.recovers) {
+      if (entity.left <= 0) this.revive(entity);
+      return;
+    }
     if (entity.left < 0.6) entity.fade = entity.left / 0.6;
     if (entity.left <= 0) this.world.remove(entity);
   }
@@ -353,6 +357,16 @@ export class Simulation {
       this.world.remove(entity);
     }
     this.handlers.killed?.(entity);
+  }
+
+  // En el propio imperio nadie se pierde: la unidad queda tendida y luego se levanta.
+  knockOut(entity) {
+    entity.recovers = true;
+    entity.left = 12;
+  }
+
+  revive(entity) {
+    Object.assign(entity, { recovers: false, dead: false, hp: entity.maxHp * 0.5, anim: ANIM.IDLE, target: null, order: null, resume: null, path: null });
   }
 
   // Curación lenta de las tropas en reposo dentro del imperio.

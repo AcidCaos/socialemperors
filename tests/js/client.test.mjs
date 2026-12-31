@@ -140,6 +140,17 @@ describe('unidades y combate', () => {
     assert.deepEqual(killed, [900]);
     assert.equal(map.entities.length, 1, 'el caído desaparece del mapa');
   });
+  it('en casa una unidad caída se levanta con media vida', () => {
+    const map = world([row(509, 45, 45)]);
+    const [unit] = map.entities;
+    const simulation = new Simulation(map, { killed: entity => simulation.knockOut(entity) });
+    simulation.kill(unit);
+    run(simulation, 5);
+    assert.equal(unit.dead, true);
+    run(simulation, 9);
+    assert.deepEqual([unit.dead, map.entities.length], [false, 1]);
+    assert.ok(unit.hp >= unit.maxHp * 0.5);
+  });
   it('talar da golpes visibles y pide la cosecha una sola vez', () => {
     const map = world([row(500, 45, 45), row(19, 48, 45)]);
     let harvests = 0;

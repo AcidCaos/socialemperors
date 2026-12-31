@@ -199,6 +199,12 @@ export const home = {
     sound('build');
     this.act('move', this.alive(entity, () => ({ ...key(entity), nx: x, ny: y })));
   },
+  store(entity) {
+    confirm(`Llevar al almacén: ${entity.item.name}`, 'Saldrá del mapa. Puedes volver a colocarlo desde Construir → Almacén.', 'Llevar al almacén', async () => {
+      app.engine.select([]);
+      if (await this.act('store', this.alive(entity, () => key(entity)))) toast(`${entity.item.name} está en Construir → Almacén.`, 'good');
+    });
+  },
   async sell(entity) {
     if (entity.unit) await this.flushMoves();
     app.engine.select([]);
@@ -440,7 +446,7 @@ const handlers = {
     app.engine.selection.delete(entity);
     if (app.scene === home) renderPanel(home);
     if (entity.side === 1) home.act('kill', () => key(entity));
-    else { toast(`Has perdido: ${entity.item.name}.`, 'error'); home.act('unit_lost', () => key(entity)); }
+    else { home.simulation.knockOut(entity); toast(`${entity.item.name} ha caído. Se recuperará en unos segundos.`); }
   },
 };
 
