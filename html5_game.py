@@ -75,7 +75,13 @@ def is_worker(item_id):
     return is_unit(item_id) and subcat(item_id) == WORKER
 
 
+# En este cliente las estatuas de Cristiano y Messi son monumentos de 3x3; en Flash siguen siendo de 1x1.
+MONUMENTS = {50033: (3, 3), 50034: (3, 3)}
+
+
 def size_of(item_id):
+    if num(item_id) in MONUMENTS:
+        return MONUMENTS[num(item_id)]
     return max(1, attr(item_id, 'width', 1)), max(1, attr(item_id, 'height', 1))
 
 

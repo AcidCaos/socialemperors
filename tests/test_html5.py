@@ -101,7 +101,7 @@ def test_every_catalog_image_exists(client):
             assert os.path.isfile(os.path.join(base, item['thumb'].removeprefix('/assets/')))
         if item['sprite']:
             for suffix in ('.json', '.webp'):
-                assert os.path.isfile(os.path.join(base, item['sprite'].removeprefix('/assets/') + suffix))
+                assert os.path.isfile(os.path.join(base, item['sprite'].split('?')[0].removeprefix('/assets/') + suffix))
         if item['in_store'] == 1:
             assert item['thumb'] or item['sprite'], item['name']
 
@@ -480,3 +480,19 @@ def test_old_v2_service_worker_is_retired():
     response = app.test_client().get("/html5/sw.js")
     assert response.status_code == 200 and response.mimetype == 'text/javascript'
     assert 'unregister' in response.get_data(as_text=True)
+
+
+def test_football_statues_are_equally_big(player):
+    items = {item['id']: item for item in player.http.get('/api/html5/catalog').json}
+    assert [(items[key]['width'], items[key]['height']) for key in (50033, 50034)] == [(3, 3)] * 2
+    heights = []
+    for key in (50033, 50034):
+        with open('.' + items[key]['sprite'].split('?')[0] + '.json') as source:
+            meta = json.load(source)
+        heights.append(meta['frames'][0][3] / meta['scale'])
+    assert heights[0] == heights[1] > 300
+    # Las que ya estaban pegadas en fila se conservan y se pueden separar.
+    player.edit(lambda save, town: town['items'].extend([[50033, 50, 57, 0, 0, 0], [50033, 51, 57, 0, 0, 0]]))
+    assert len(rows(player, 50033)) == 2
+    assert player.do('move', id=50033, x=51, y=57, nx=55, ny=57).status_code == 200
+    assert player.do('move', id=50033, x=50, y=57, nx=53, ny=57).json['error'] == 'occupied'

@@ -224,8 +224,11 @@ def catalog_items():
                  'groups': item.get('groups', ''), 'flying': item.get('flying') == '1',
                  'activation': float(item.get('activation') or 0)}
         entry.update({name: rules.num(item.get(name)) for name in INTEGERS})
+        if item['type'] != 'u':
+            entry['width'], entry['height'] = rules.size_of(entry['id'])
         entry['thumb'] = f'/assets/buildingthumbs/{image}.jpg' if image + '.jpg' in thumbs else None
-        entry['sprite'] = f'/assets/html5/sprites/{image}' if image in sprites else None
+        # La fecha va en la dirección: al cambiar un dibujo no se queda el antiguo en caché.
+        entry['sprite'] = f'/assets/html5/sprites/{image}?v={int(os.path.getmtime(os.path.join(SPRITES, image + ".webp"))):x}' if image in sprites else None
         result.append(entry)
     return result
 

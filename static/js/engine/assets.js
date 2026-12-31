@@ -16,12 +16,14 @@ class Sprite {
   }
 
   async load() {
+    const [path, version] = this.url.split('?');
+    const file = kind => `${path}.${kind}${version ? `?${version}` : ''}`;
     for (let attempt = 0; attempt < 3 && !this.ready; attempt += 1) {
       if (attempt) await pause(600 * attempt);
       try {
         const [meta, image] = await Promise.all([
-          fetch(`${this.url}.json`).then(response => (response.ok ? response.json() : Promise.reject(response))),
-          fetch(`${this.url}.webp`).then(response => (response.ok ? response.blob() : Promise.reject(response)))
+          fetch(file('json')).then(response => (response.ok ? response.json() : Promise.reject(response))),
+          fetch(file('webp')).then(response => (response.ok ? response.blob() : Promise.reject(response)))
             .then(blob => createImageBitmap(blob)),
         ]);
         this.meta = meta;
