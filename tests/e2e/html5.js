@@ -552,6 +552,12 @@ const flows = {
     await page.locator('.shots figure').nth(1).waitFor();
     await t.state(() => window.repair());
     await t.until(() => { const image = document.querySelectorAll('.shots img')[1]; return image.complete && image.naturalWidth > 400; });
+    const colors = await t.state(() => {
+      const g = Object.assign(document.createElement('canvas'), { width: 60, height: 40 }).getContext('2d', { willReadFrequently: true });
+      g.drawImage(document.querySelectorAll('.shots img')[1], 0, 0, 60, 40);
+      return new Set(new Uint32Array(g.getImageData(0, 0, 60, 40).data.buffer)).size;
+    });
+    check(colors > 100, `la captura del juego no sale en blanco (${colors} colores)`);
     // Pegar una captura con Ctrl+V.
     await t.state(async () => {
       const blob = await (await fetch('/assets/html5/ui/time0.webp')).blob();

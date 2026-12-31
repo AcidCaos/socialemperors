@@ -148,9 +148,13 @@ try:
     js("document.getElementById('report-text').value = 'Prueba automática en Safari.'")
     js('''window.notes = []; new MutationObserver(changes => changes.forEach(change => change.addedNodes.forEach(node => notes.push(node.textContent)))).observe(document.getElementById('toasts'), { childList: true });
         document.addEventListener('click', event => notes.push(`clic en ${event.target.closest('[id]')?.id}`), true);''')
+    js("document.getElementById('attach-files').addEventListener('change', event => { window.kept = event.target.files[0]; }, true)")
     driver.find_element(By.CSS_SELECTOR, '#attach-files').send_keys(os.path.abspath(os.path.join(os.path.dirname(__file__), '../../assets/images_new/CESPED.jpg')))
     time.sleep(3)
-    print(js("return document.querySelectorAll('.shots figure').length"), 'imagen elegida')
+    if not js("return document.querySelectorAll('.shots figure').length"):
+        print(driver.execute_async_script('''const done = arguments[0]; const file = document.getElementById('attach-files').files[0]; const found = [document.getElementById('attach-files').files.length];
+            window.kept?.arrayBuffer().then(data => found.push(window.kept.name, window.kept.type, data.byteLength), error => found.push(String(error))).finally(() => createImageBitmap(window.kept).then(() => found.push('bitmap'), error => found.push(String(error))).finally(() => done(found)));
+            if (!window.kept) done(found);'''))
     click('#attach-capture')
     try:
         until("document.querySelectorAll('.shots figure').length === 2")

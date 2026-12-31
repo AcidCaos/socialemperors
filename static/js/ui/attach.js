@@ -33,11 +33,13 @@ async function shrink(source, width, height) {
 
 async function read(file) {
   const url = URL.createObjectURL(file);
-  const image = new Image(); // Respeta el giro de las fotos del móvil en todos los navegadores.
-  image.src = url;
   try {
-    await image.decode().catch(() => { throw new Error('Ese archivo no es una imagen JPG, PNG o WebP.'); });
-    return await shrink(image, image.naturalWidth, image.naturalHeight);
+    // La etiqueta respeta el giro de las fotos del móvil; si no puede abrirla, queda la otra vía.
+    const image = new Image();
+    const open = new Promise((resolve, reject) => { image.onload = () => resolve(image); image.onerror = reject; });
+    image.src = url;
+    const source = await open.catch(() => createImageBitmap(file)).catch(() => { throw new Error('Ese archivo no es una imagen JPG, PNG o WebP.'); });
+    return await shrink(source, source.naturalWidth || source.width, source.naturalHeight || source.height);
   } finally { URL.revokeObjectURL(url); }
 }
 
