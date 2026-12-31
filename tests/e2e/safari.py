@@ -6,7 +6,6 @@
 
 Crea una cuenta nueva: úsalo contra un servidor de pruebas.
 """
-import os
 import argparse
 import pathlib
 import sys
@@ -148,13 +147,11 @@ try:
     js("document.getElementById('report-text').value = 'Prueba automática en Safari.'")
     js('''window.notes = []; new MutationObserver(changes => changes.forEach(change => change.addedNodes.forEach(node => notes.push(node.textContent)))).observe(document.getElementById('toasts'), { childList: true });
         document.addEventListener('click', event => notes.push(`clic en ${event.target.closest('[id]')?.id}`), true);''')
-    js("document.getElementById('attach-files').addEventListener('change', event => { window.kept = event.target.files[0]; }, true)")
-    driver.find_element(By.CSS_SELECTOR, '#attach-files').send_keys(os.path.abspath(os.path.join(os.path.dirname(__file__), '../../assets/images_new/CESPED.jpg')))
-    time.sleep(3)
-    if not js("return document.querySelectorAll('.shots figure').length"):
-        print(driver.execute_async_script('''const done = arguments[0]; const file = document.getElementById('attach-files').files[0]; const found = [document.getElementById('attach-files').files.length];
-            window.kept?.arrayBuffer().then(data => found.push(window.kept.name, window.kept.type, data.byteLength), error => found.push(String(error))).finally(() => createImageBitmap(window.kept).then(() => found.push('bitmap'), error => found.push(String(error))).finally(() => done(found)));
-            if (!window.kept) done(found);'''))
+    # Safari automatizado no puede leer archivos del disco: la imagen se suelta sobre el formulario.
+    js('''fetch('/assets/images_new/CESPED.jpg').then(answer => answer.blob()).then(blob => {
+        const dataTransfer = new DataTransfer(); dataTransfer.items.add(new File([blob], 'foto.jpg', { type: 'image/jpeg' }));
+        document.querySelector('#dialog-body form').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer })); });''')
+    until("document.querySelectorAll('.shots figure').length === 1")
     click('#attach-capture')
     try:
         until("document.querySelectorAll('.shots figure').length === 2")
@@ -162,15 +159,10 @@ try:
         until("document.getElementById('toasts').textContent.includes('recibido tu reporte')")
     except WebDriverException:
         print(js('return window.notes'))
-        print(driver.execute_async_script('''const done = arguments[0]; const { canvas } = window.socialEmpires.engine; const found = [];
-            const copy = document.createElement('canvas'); copy.width = 200; copy.height = 100; const g = copy.getContext('2d', { willReadFrequently: true });
-            setTimeout(() => done([...found, 'sin respuesta']), 8000);
-            try { g.fillStyle = '#123456'; g.fillRect(0, 0, 200, 100); found.push(g.getImageData(5, 5, 1, 1).data.join()); g.drawImage(canvas, 0, 0, 200, 100); found.push(g.getImageData(5, 5, 1, 1).data.join()); } catch (error) { found.push(String(error)); }
-            copy.toBlob(small => done([...found, small?.size ?? null]), 'image/jpeg', 0.86);'''))
         print(js("return [document.getElementById('dialog-body')?.innerText, document.getElementById('toasts').textContent, document.querySelectorAll('.shots figure').length]"))
         shot('safari-reporte')
         raise
-    check(js("return document.body.textContent.includes('¡Gracias! Hemos recibido')"), 'el reporte se envía con una imagen elegida y la captura del juego')
+    check(js("return document.body.textContent.includes('¡Gracias! Hemos recibido')"), 'el reporte se envía con una imagen y la captura del juego')
     click('#open-theme')
     js("document.querySelector('[name=theme][value=dark]').click()")
     click('#dialog-close')
